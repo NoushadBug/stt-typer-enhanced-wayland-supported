@@ -23,15 +23,15 @@ logger = logging.getLogger(__name__)
 class ModelManager:
     """Manages Gemini models with rotation for STT transcription."""
 
-    # Models that support audio input, ordered by preference
+    # Models that support audio input, ordered by SPEED (fastest first for low latency)
     # Gemini 2.5 series (Stable) - best for production
     # Gemini 3 series (Preview) - latest capabilities but may have rate limits
     MODELS = [
-        "gemini-2.5-flash",           # Stable, balanced price-performance
-        "gemini-2.5-flash-lite",      # Stable, ultra-fast, cost-efficient
-        "gemini-2.5-pro",             # Stable, best accuracy
-        "gemini-3-flash-preview",     # Preview, latest gen
-        "gemini-3-pro-preview",       # Preview, most intelligent
+        "gemini-2.5-flash-lite",      # FASTEST - Ultra-fast, cost-efficient, lowest latency
+        "gemini-2.5-flash",           # Fast - Stable, balanced price-performance
+        "gemini-3-flash-preview",     # Fast - Preview, latest gen
+        "gemini-2.5-pro",             # Slower - Stable, best accuracy
+        "gemini-3-pro-preview",       # Slowest - Preview, most intelligent
     ]
 
     # Path to .env file for storing last used model
@@ -247,10 +247,10 @@ def feedback(event: str, message: str = ""):
 model_manager = ModelManager()
 api_key_manager = APIKeyManager()
 
-# Audio recording parameters
+# Audio recording parameters (optimized for low latency - smaller files = faster upload)
 FORMAT = pyaudio.paInt16
 CHANNELS = 1
-RATE = 16000
+RATE = 8000  # 8kHz is sufficient for speech, cuts file size by 50% for faster upload
 AUDIO_FILE = "/tmp/stt_recording.wav"
 
 # Global variables for recording control
@@ -385,7 +385,7 @@ def type_text_uinput(text):
                 ui.syn()
 
             typed_count += 1
-            time.sleep(0.01)  # Small delay between characters
+            # No delay between characters for maximum typing speed
 
         ui.close()
 
