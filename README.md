@@ -2,7 +2,7 @@
 
 > **Fork of [vertuzz/stt-typer](https://github.com/vertuzz/stt-typer) with full Wayland support**
 
-A Python application that captures speech from your microphone and automatically types the transcribed text using Google Gemini API.
+A Python application that captures speech from your microphone and automatically types the transcribed text using GLM Audio API.
 
 ---
 
@@ -30,87 +30,73 @@ The original version was designed for X11. This fork adds **full Wayland support
 - **Auto-detection & file swapping** - Installation script detects your session (Wayland/X11) once and swaps files accordingly
 - Original file preserved as `main.py.backup` (X11 version)
 - Modified `main.py` for Wayland (includes typing fallbacks)
+- **GLM Audio API integration** - Uses Z.AI's GLM-ASR-2512 model for transcription
 
 ---
 
 ## Features
 
 - Record audio from microphone with manual control (Ctrl+C to stop)
-- Transcribe recorded audio using Google Gemini API
+- Transcribe recorded audio using GLM Audio API (GLM-ASR-2512)
 - Automatic typing of transcribed text
 - **Full Wayland support** with multiple input methods
 - **One-time session detection** during installation - swaps files automatically
-- Multi-language support with automatic translation to English
+- Multi-language support for transcription
 - Toggle script for easy start/stop control
 - Background operation with logging
-- **API Key & Model Rotation** - Avoid rate limits with automatic rotation
+- **API Key Rotation** - Avoid rate limits with automatic rotation
 
 ---
 
-## 🔄 API Key & Model Rotation
+## 🔄 API Key Rotation
 
-This application includes intelligent rotation of both API keys and Gemini models to avoid rate limiting and ensure continuous operation.
+This application includes intelligent rotation of API keys to avoid rate limiting and ensure continuous operation.
 
 ### How Rotation Works
 
 **API Keys (Random Rotation):**
 - Multiple API keys are randomly selected for load balancing
-- Failed keys (5xx/502/529 errors) are temporarily skipped
+- Failed keys (5xx/502/529 errors or timeouts) are temporarily skipped
 - Keys are automatically reset when all keys have failed
-
-**Models (Sequential Rotation):**
-- Models are used in sequential order (#1 → #2 → #3 → ...)
-- The last used model is saved to `.env` for persistence across sessions
-- Failed models are temporarily skipped
-- Continues from where it left off on next run
 
 **Combined Strategy:**
 When a transcription fails due to rate limits or server errors, the system:
-1. Marks both the current API key AND model as failed
-2. Retries with a new combination of API key + model
-3. Continues until successful or all combinations exhausted
+1. Marks the current API key as failed
+2. Retries with a different API key
+3. Continues until successful or all keys exhausted
 
-### Supported Models
+### Supported Model
 
-The following Gemini models support audio input and are used for rotation:
+The GLM-ASR-2512 model is used for audio transcription:
 
 | Model | Type | Description |
 |-------|------|-------------|
-| `gemini-2.5-flash` | Stable | Balanced price-performance |
-| `gemini-2.5-flash-lite` | Stable | Ultra-fast, cost-efficient |
-| `gemini-2.5-pro` | Stable | Best accuracy for transcription |
-| `gemini-3-flash-preview` | Preview | Latest generation capabilities |
-| `gemini-3-pro-preview` | Preview | Most intelligent model |
+| `glm-asr-2512` | Stable | Z.AI's audio transcription model |
 
 ### Configuration
 
 Add to your `.env` file:
 
 ```bash
-# API Keys (supports unlimited keys)
-GOOGLE_API_KEY=your_first_api_key
-GOOGLE_API_KEY_2=your_second_api_key
-GOOGLE_API_KEY_3=your_third_api_key
-# Add more as needed: GOOGLE_API_KEY_4, GOOGLE_API_KEY_5, etc.
+# API Keys (supports unlimited keys for rotation)
+GLM_API_KEY=your_first_api_key
+GLM_API_KEY_2=your_second_api_key
+GLM_API_KEY_3=your_third_api_key
+# Add more as needed: GLM_API_KEY_4, GLM_API_KEY_5, etc.
 
-# Optional: Custom model list (comma-separated)
-# If not set, uses the default 5 models above
-GEMINI_MODELS=gemini-2.5-flash,gemini-2.5-pro,gemini-3-flash-preview
-
-# Auto-updated by the application (don't edit manually)
-LAST_USED_MODEL=gemini-2.5-flash
+# Alternative: Comma-separated list
+# GLM_API_KEYS=key1,key2,key3
 ```
 
 ### Example Scenarios
 
-**Single API Key + Multiple Models:**
-- System rotates through 5 models sequentially
-- If `gemini-2.5-flash` hits rate limit, tries `gemini-2.5-flash-lite` next
-- Continues cycling through all available models
+**Single API Key:**
+- System uses the single API key
+- Retries on transient failures (timeouts, 5xx errors)
 
-**Multiple API Keys + Multiple Models:**
-- 3 API keys × 5 models = 15 possible combinations
-- System tries each combination until one works
+**Multiple API Keys:**
+- 3 API keys = 3 possible retry options
+- System tries each key until one works
 - Maximum resilience against rate limiting
 
 ---
@@ -135,9 +121,9 @@ chmod +x install.sh
 - Detects your Wayland session
 - Installs Wayland-specific dependencies
 - Sets up uinput permissions for typing
-- Prompts for your Google API key
+- Prompts for your GLM API key
 - Configures `main.py` with Wayland support
-- Sets up the toggle script
+- Sets up toggle script
 
 ### Manual Wayland Setup
 
@@ -212,24 +198,16 @@ cp .env.example .env
 nano .env  # or your preferred editor
 ```
 
-Add your Google API key:
+Add your GLM API key:
 ```
-GOOGLE_API_KEY=your_actual_api_key_here
+GLM_API_KEY=your_actual_api_key_here
 ```
 
-Get your key from: https://aistudio.google.com/app/apikey
+Get your key from: https://z.ai/manage-apikey/apikey-list
 
 #### 6. Ensure Correct main.py
 
 The installation script should have already configured this. Verify `main.py` contains Wayland typing functions (check for `type_text_uinput` or `type_text_wayland`).
-
-If needed, swap files manually:
-```bash
-# If main.py.backup has the Wayland version:
-mv main.py main.py.x11
-mv main.py.backup main.py
-mv main.py.x11 main.py.backup
-```
 
 ### Wayland Typing Methods
 
@@ -262,8 +240,8 @@ chmod +x install.sh
 - Detects your X11 session
 - Installs X11-compatible dependencies
 - Swaps `main.py.backup` to `main.py` (original X11 version)
-- Prompts for your Google API key
-- Sets up the toggle script
+- Prompts for your GLM API key
+- Sets up toggle script
 
 ### Manual X11 Setup
 
@@ -302,24 +280,16 @@ cp .env.example .env
 nano .env  # or your preferred editor
 ```
 
-Add your Google API key:
+Add your GLM API key:
 ```
-GOOGLE_API_KEY=your_actual_api_key_here
+GLM_API_KEY=your_actual_api_key_here
 ```
 
-Get your key from: https://aistudio.google.com/app/apikey
+Get your key from: https://z.ai/manage-apikey/apikey-list
 
 #### 4. Ensure Correct main.py
 
 The installation script should have already configured this. For X11, you want the original `main.py` (without Wayland typing functions).
-
-If `main.py` contains Wayland functions (`type_text_uinput`, `type_text_wayland`), swap it:
-```bash
-# Swap to use the X11 version from backup
-mv main.py main.py.wayland
-mv main.py.backup main.py
-mv main.py.wayland main.py.backup
-```
 
 [↑ Back to top](#-choose-your-display-server)
 
@@ -374,7 +344,7 @@ The script will detect your new session type and swap files accordingly.
 
 ## How It Works
 
-The application records audio from your microphone until you stop it with Ctrl+C. It then uploads the audio file to Google Gemini API for transcription and automatically types the transcribed text. The system supports multiple languages and automatically translates non-English speech to English.
+The application records audio from your microphone until you stop it with Ctrl+C. It then uploads the audio file to GLM Audio API (glm-asr-2512) for transcription and automatically types the transcribed text. The system supports multiple languages for transcription.
 
 ### How File Swapping Works
 
@@ -394,7 +364,7 @@ The session check happens **once during installation** - no need to detect every
 - **Python**: 3.13 or higher
 - **Microphone**: Working microphone with proper system permissions
 - **Display Server**: Wayland or X11
-- **API Key**: Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
+- **API Key**: GLM API key from [Z.AI](https://z.ai/manage-apikey/apikey-list)
 
 ---
 
@@ -405,7 +375,7 @@ The session check happens **once during installation** - no need to detect every
 **Typing doesn't work:**
 1. Check uinput permissions: `ls -l /dev/uinput`
 2. Ensure user is in `input` group: `groups`
-3. Try installing `wtype` as fallback
+3. Try installing `wtype` as a fallback
 4. Check logs: `tail -f /tmp/stt_typer.log`
 
 **Permission denied on /dev/uinput:**
@@ -417,7 +387,7 @@ sudo chmod 666 /dev/uinput
 ### X11 Issues
 
 **Typing doesn't work:**
-- Ensure you're using the original `main.py` (not the Wayland version)
+- Ensure you're using the original `main.py` (not Wayland version)
 - Check that X11 automation libraries are working
 - Check logs: `tail -f /tmp/stt_typer.log`
 
@@ -429,8 +399,12 @@ uv sync
 ```
 
 **API key errors:**
-- Verify `.env` file contains valid key
-- Get a new key from: https://aistudio.google.com/app/apikey
+- Verify `.env` file contains a valid key
+- Get a new key from: https://z.ai/manage-apikey/apikey-list
+
+**Transcription fails with rate limit errors:**
+- Add more API keys (GLM_API_KEY_2, GLM_API_KEY_3, etc.) to your `.env` file
+- The system will automatically rotate through available keys
 
 ---
 
@@ -441,7 +415,8 @@ This fork maintains the same license as the original [stt-typer](https://github.
 ## Links
 
 - **Original Repository**: https://github.com/vertuzz/stt-typer
-- **Google AI Studio**: https://aistudio.google.com/
+- **Z.AI API Management**: https://z.ai/manage-apikey/apikey-list
+- **GLM Documentation**: https://docs.z.ai/llms.txt
 
 ---
 

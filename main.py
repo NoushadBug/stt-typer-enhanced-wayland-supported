@@ -9,9 +9,8 @@ import wave
 from typing import List, Optional
 import pyaudio
 import threading
+import requests
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
 load_dotenv()
 
@@ -19,126 +18,13 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-
-class ModelManager:
-    """Manages Gemini models with rotation for STT transcription."""
-
-    # Models that support audio input, ordered by preference
-    # Gemini 2.5 series (Stable) - best for production
-    # Gemini 3 series (Preview) - latest capabilities but may have rate limits
-    MODELS = [
-        "gemini-2.5-flash",           # Stable, balanced price-performance
-        "gemini-2.5-flash-lite",      # Stable, ultra-fast, cost-efficient
-        "gemini-2.5-pro",             # Stable, best accuracy
-        "gemini-3-flash-preview",     # Preview, latest gen
-        "gemini-3-pro-preview",       # Preview, most intelligent
-    ]
-
-    # Path to .env file for storing last used model
-    ENV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
-
-    def __init__(self):
-        self.models: List[str] = []
-        self.failed_models: set = set()
-        self.current_model: Optional[str] = None
-        self._load_models()
-
-    def _load_models(self):
-        """Load models from environment or use defaults."""
-        # Support custom model list via GEMINI_MODELS env var (comma-separated)
-        custom_models = os.getenv("GEMINI_MODELS", "")
-        if custom_models:
-            for model in custom_models.split(','):
-                model = model.strip()
-                if model:
-                    self.models.append(model)
-        else:
-            # Use default models
-            self.models = self.MODELS.copy()
-
-        # Load last used model from environment (if set)
-        last_model = os.getenv("LAST_USED_MODEL", "")
-        if last_model and last_model in self.models:
-            self.current_model = last_model
-
-        logger.info(f"Loaded {len(self.models)} model(s): {', '.join(self.models)}")
-        if self.current_model:
-            logger.info(f"Resuming from last used model: {self.current_model}")
-
-    def get_next_model(self) -> Optional[str]:
-        """Get the next model in rotation that hasn't failed recently."""
-        if not self.models:
-            return None
-
-        # Filter out recently failed models
-        available_models = [m for m in self.models if m not in self.failed_models]
-
-        if not available_models:
-            # All models failed, reset and try again
-            logger.warning("All models failed recently, resetting failed status")
-            self.failed_models.clear()
-            available_models = self.models
-
-        # Sequential rotation - get next model after current, or first if none
-        if self.current_model is None or self.current_model not in available_models:
-            self.current_model = available_models[0]
-        else:
-            try:
-                current_index = available_models.index(self.current_model)
-                next_index = (current_index + 1) % len(available_models)
-                self.current_model = available_models[next_index]
-            except ValueError:
-                self.current_model = available_models[0]
-
-        # Save the current model to .env file
-        self._save_last_model(self.current_model)
-
-        return self.current_model
-
-    def _save_last_model(self, model: str):
-        """Save the last used model to .env file."""
-        try:
-            # Read existing .env file
-            env_lines = []
-            if os.path.exists(self.ENV_FILE):
-                with open(self.ENV_FILE, 'r') as f:
-                    env_lines = f.readlines()
-
-            # Update or add LAST_USED_MODEL
-            updated = False
-            for i, line in enumerate(env_lines):
-                if line.startswith('LAST_USED_MODEL='):
-                    env_lines[i] = f'LAST_USED_MODEL={model}\n'
-                    updated = True
-                    break
-
-            if not updated:
-                env_lines.append(f'\n# Last used model (auto-updated)\nLAST_USED_MODEL={model}\n')
-
-            # Write back to .env file
-            with open(self.ENV_FILE, 'w') as f:
-                f.writelines(env_lines)
-
-        except Exception as e:
-            logger.warning(f"Could not save last used model to .env: {e}")
-
-    def mark_failed(self, model: str):
-        """Mark a model as failed."""
-        if model in self.models:
-            self.failed_models.add(model)
-            logger.warning(f"Marked model '{model}' as failed ({len(self.failed_models)}/{len(self.models)} failed)")
-
-    def mark_success(self, model: str):
-        """Mark a model as successful (remove from failed set)."""
-        self.failed_models.discard(model)
-
-    def get_remaining_count(self) -> int:
-        """Get count of available (non-failed) models."""
-        return len([m for m in self.models if m not in self.failed_models])
+# GLM API Configuration
+GLM_API_URL = "https://api.z.ai/api/paas/v4/audio/transcriptions"
+GLM_MODEL = "glm-asr-2512"
 
 
 class APIKeyManager:
-    """Manages multiple API keys with rotation and retry logic."""
+    """Manages multiple GLM API keys with rotation and retry logic."""
 
     def __init__(self):
         self.api_keys: List[str] = []
@@ -148,23 +34,23 @@ class APIKeyManager:
 
     def _load_api_keys(self):
         """Load API keys from environment variables."""
-        # Support multiple keys: GOOGLE_API_KEY, GOOGLE_API_KEY_2, GOOGLE_API_KEY_3, etc.
-        primary_key = os.getenv("GOOGLE_API_KEY")
+        # Support multiple keys: GLM_API_KEY, GLM_API_KEY_2, GLM_API_KEY_3, etc.
+        primary_key = os.getenv("GLM_API_KEY")
         if primary_key:
             self.api_keys.append(primary_key)
 
         # Load additional keys
         index = 2
         while True:
-            key = os.getenv(f"GOOGLE_API_KEY_{index}")
+            key = os.getenv(f"GLM_API_KEY_{index}")
             if not key:
                 break
             if key not in self.api_keys:
                 self.api_keys.append(key)
             index += 1
 
-        # Also support comma-separated list in GOOGLE_API_KEYS (plural)
-        keys_list = os.getenv("GOOGLE_API_KEYS", "")
+        # Also support comma-separated list in GLM_API_KEYS (plural)
+        keys_list = os.getenv("GLM_API_KEYS", "")
         if keys_list:
             for key in keys_list.split(','):
                 key = key.strip()
@@ -208,7 +94,7 @@ class APIKeyManager:
 
 def feedback(event: str, message: str = ""):
     """Provide audio and visual feedback to user.
-    
+
     Args:
         event: One of 'start', 'stop', 'done', 'error'
         message: Optional message to display in notification
@@ -219,9 +105,9 @@ def feedback(event: str, message: str = ""):
         "done": ("✅ Text Typed", message[:100] if message else "Done!", "dialog-ok", "message-new-instant"),
         "error": ("❌ Error", message or "Something went wrong", "dialog-error", "dialog-error"),
     }
-    
+
     title, body, icon, sound = notifications.get(event, ("STT Typer", message, "dialog-information", "bell"))
-    
+
     # Visual notification via notify-send
     try:
         subprocess.Popen(
@@ -231,7 +117,7 @@ def feedback(event: str, message: str = ""):
         )
     except FileNotFoundError:
         pass  # notify-send not installed, skip silently
-    
+
     # Audio feedback via canberra-gtk-play (uses system sound theme)
     try:
         subprocess.Popen(
@@ -243,8 +129,7 @@ def feedback(event: str, message: str = ""):
         pass  # canberra-gtk-play not installed, skip silently
 
 
-# Initialize managers
-model_manager = ModelManager()
+# Initialize manager
 api_key_manager = APIKeyManager()
 
 # Audio recording parameters
@@ -257,11 +142,13 @@ AUDIO_FILE = "/tmp/stt_recording.wav"
 recording = False
 record_thread = None
 
+
 def signal_handler(signum, frame):
     """Handle shutdown signals gracefully"""
     global recording
     recording = False
     feedback("stop")
+
 
 def cleanup_audio_file():
     """Remove temporary audio file"""
@@ -271,12 +158,13 @@ def cleanup_audio_file():
     except Exception as e:
         logger.error(f"Error cleaning up audio file: {e}")
 
+
 def record_audio():
     """Record audio continuously until stopped"""
     global recording
-    
+
     audio = pyaudio.PyAudio()
-    
+
     try:
         stream = audio.open(
             format=FORMAT,
@@ -285,20 +173,20 @@ def record_audio():
             input=True,
             frames_per_buffer=1024
         )
-        
+
         frames = []
-        
+
         while recording:
             data = stream.read(1024)
             frames.append(data)
-        
+
         # Save recorded audio to file
         with wave.open(AUDIO_FILE, 'wb') as wf:
             wf.setnchannels(CHANNELS)
             wf.setsampwidth(audio.get_sample_size(FORMAT))
             wf.setframerate(RATE)
             wf.writeframes(b''.join(frames))
-        
+
     except Exception as e:
         logger.error(f"Error during recording: {e}")
     finally:
@@ -306,6 +194,7 @@ def record_audio():
             stream.stop_stream()
             stream.close()
         audio.terminate()
+
 
 def type_text_uinput(text):
     """Type text using evdev/uinput (works on Wayland)"""
@@ -373,7 +262,7 @@ def type_text_uinput(text):
                 ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 1)
                 ui.syn()
 
-            # Press and release the key
+            # Press and release key
             ui.write(e.EV_KEY, key, 1)  # Key down
             ui.syn()
             ui.write(e.EV_KEY, key, 0)  # Key up
@@ -393,7 +282,7 @@ def type_text_uinput(text):
             logger.warning(f"Skipped {skipped_count} unsupported characters, typed {typed_count}")
 
         return True
-        
+
     except ImportError:
         logger.error("evdev not installed. Install with: pip install evdev --break-system-packages")
         return False
@@ -404,13 +293,14 @@ def type_text_uinput(text):
         logger.error(f"uinput error: {e}")
         return False
 
+
 def type_text_wayland(text):
     """Type text using Wayland-compatible methods with fallbacks"""
-    
+
     # Method 1: Try uinput (most reliable for Wayland)
     if type_text_uinput(text):
         return True
-    
+
     # Method 2: Try wtype
     try:
         result = subprocess.run(
@@ -422,7 +312,7 @@ def type_text_wayland(text):
             return True
     except (FileNotFoundError, subprocess.TimeoutExpired):
         pass
-    
+
     # Method 3: Try ydotool
     try:
         result = subprocess.run(
@@ -434,7 +324,7 @@ def type_text_wayland(text):
             return True
     except (FileNotFoundError, subprocess.TimeoutExpired):
         pass
-    
+
     # Method 4: Try wl-clipboard + paste
     try:
         subprocess.run(
@@ -450,98 +340,146 @@ def type_text_wayland(text):
         return True
     except (FileNotFoundError, subprocess.TimeoutExpired):
         pass
-    
+
     # If all methods fail
     logger.error("No typing method worked. Please ensure /dev/uinput has permissions: sudo chmod 666 /dev/uinput")
     feedback("error", "Typing failed. Check uinput permissions.")
     return False
 
+
 def transcribe_audio():
-    """Send audio file to Google Gemini for transcription with API key + model rotation."""
+    """Send audio file to GLM API for transcription with API key rotation."""
     if not os.path.exists(AUDIO_FILE):
         return
 
-    # Calculate max retries based on available keys and models
-    total_combinations = api_key_manager.get_remaining_count() * model_manager.get_remaining_count()
+    # Calculate max retries based on available keys
+    total_keys = api_key_manager.get_remaining_count()
 
-    if total_combinations == 0:
-        feedback("error", "All API keys and/or models failed. Please check your configuration.")
-        logger.error("All API keys and/or models have failed. Cannot proceed with transcription.")
+    if total_keys == 0:
+        feedback("error", "All API keys failed. Please check your configuration.")
+        logger.error("All API keys have failed. Cannot proceed with transcription.")
         return
 
     last_error = None
     attempt_count = 0
-    max_attempts = total_combinations * 2  # Allow multiple full rotations
+    max_attempts = total_keys * 2  # Allow multiple full rotations
 
     while attempt_count < max_attempts:
         current_key = api_key_manager.get_key()
-        current_model = model_manager.get_next_model()
 
-        if not current_key or not current_model:
-            logger.error("No API key or model available")
-            feedback("error", "No API key or model configured")
+        if not current_key:
+            logger.error("No API key available")
+            feedback("error", "No API key configured")
             return
 
         attempt_count += 1
-        logger.info(f"Attempt {attempt_count}/{max_attempts}: Using model '{current_model}'")
+        logger.info(f"Attempt {attempt_count}/{max_attempts}: Using GLM audio API")
 
         try:
-            client = genai.Client(api_key=current_key)
+            # Prepare the multipart form data request
+            headers = {
+                "Authorization": f"Bearer {current_key}"
+            }
 
-            myfile = client.files.upload(file=AUDIO_FILE)
+            # Open audio file and prepare for upload
+            with open(AUDIO_FILE, 'rb') as audio_file:
+                files = {
+                    'file': (os.path.basename(AUDIO_FILE), audio_file, 'audio/wav')
+                }
+                data = {
+                    'model': GLM_MODEL,
+                    'stream': 'false'
+                }
 
-            response = client.models.generate_content(
-                model=current_model,
-                contents=["Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct english. IF YOU HEAR ANYTHING ELSE THAN ENGLISH, TRANSLATE IT TO ENGLISH.", myfile]
-            )
+                response = requests.post(
+                    GLM_API_URL,
+                    headers=headers,
+                    files=files,
+                    data=data,
+                    timeout=30
+                )
 
-            # Mark the key and model as successful
+            # Mark key as successful on non-rate-limit errors
             api_key_manager.mark_success(current_key)
-            model_manager.mark_success(current_model)
 
-            if response.text:
-                # Strip any trailing whitespace/newlines that might cause Enter to be pressed
-                clean_text = response.text.strip()
+            # Check for successful response
+            if response.status_code == 200:
+                result = response.json()
 
-                logger.info(f"Transcription successful with '{current_model}', text length: {len(clean_text)} characters")
+                if 'text' in result and result['text']:
+                    # Strip any trailing whitespace/newlines that might cause Enter to be pressed
+                    clean_text = result['text'].strip()
 
-                # Use Wayland-compatible typing
-                if type_text_wayland(clean_text):
-                    feedback("done", clean_text)
+                    logger.info(f"Transcription successful, text length: {len(clean_text)} characters")
+
+                    # Use Wayland-compatible typing
+                    if type_text_wayland(clean_text):
+                        feedback("done", clean_text)
+                    else:
+                        feedback("error", "Failed to type text")
                 else:
-                    feedback("error", "Failed to type text")
+                    feedback("error", "No transcription received")
+                return  # Success, exit the retry loop
+
             else:
-                feedback("error", "No transcription received")
-            return  # Success, exit the retry loop
+                # Handle API errors
+                error_data = response.json() if response.headers.get('content-type', '').startswith('application/json') else {}
+                error_message = error_data.get('message', response.text)
+                status_code = response.status_code
 
-        except Exception as e:
-            last_error = e
+                # Check for rate limit or server errors (5xx)
+                is_retryable = status_code >= 500 or status_code == 429
+
+                if is_retryable:
+                    api_key_manager.mark_failed(current_key)
+                    remaining_keys = api_key_manager.get_remaining_count()
+                    logger.warning(f"API error (retryable): {error_message}. Remaining keys: {remaining_keys}")
+
+                    if remaining_keys > 0:
+                        time.sleep(0.3)  # Brief pause before retrying
+                        continue
+                    else:
+                        feedback("error", "All API keys failed or rate limited")
+                        break
+                else:
+                    # Non-retryable error (auth, invalid request, etc.)
+                    logger.error(f"Non-retryable API error: {error_message}")
+                    feedback("error", f"API Error: {error_message[:100]}")
+                    return
+
+        except requests.exceptions.Timeout:
+            last_error = "Request timed out"
+            api_key_manager.mark_failed(current_key)
+            logger.warning(f"Request timed out. Retrying with another key...")
+            continue
+
+        except requests.exceptions.RequestException as e:
+            last_error = str(e)
+            # Check if it's a retryable error
             error_str = str(e).lower()
-
-            # Check for rate limit or server errors (5xx, 502, 529, etc.)
-            is_retryable = any(code in error_str for code in ['500', '502', '503', '504', '529', '599', 'rate limit', 'quota', 'overloaded', 'timeout'])
+            is_retryable = any(code in error_str for code in ['500', '502', '503', '504', '529', 'timeout', 'connection'])
 
             if is_retryable:
-                # Mark both key and model as failed
                 api_key_manager.mark_failed(current_key)
-                model_manager.mark_failed(current_model)
-
                 remaining_keys = api_key_manager.get_remaining_count()
-                remaining_models = model_manager.get_remaining_count()
+                logger.warning(f"Request error (retryable): {e}. Remaining keys: {remaining_keys}")
 
-                logger.warning(f"API error (retryable): {e}. Remaining: {remaining_keys} keys, {remaining_models} models")
-
-                if remaining_keys > 0 and remaining_models > 0:
-                    time.sleep(0.3)  # Brief pause before retrying
+                if remaining_keys > 0:
+                    time.sleep(0.3)
                     continue
                 else:
-                    feedback("error", "All API keys and/or models failed or rate limited")
+                    feedback("error", "All API keys failed or connection errors")
                     break
             else:
-                # Non-retryable error (auth, invalid request, etc.)
-                logger.error(f"Non-retryable API error: {e}")
-                feedback("error", f"API Error: {str(e)[:100]}")
+                logger.error(f"Non-retryable request error: {e}")
+                feedback("error", f"Connection Error: {str(e)[:100]}")
                 return
+
+        except Exception as e:
+            last_error = str(e)
+            logger.error(f"Unexpected error: {e}")
+            feedback("error", f"Error: {str(e)[:100]}")
+            return
 
     # All retries exhausted
     logger.error(f"Transcription failed after {attempt_count} attempts. Last error: {last_error}")
@@ -557,26 +495,26 @@ def main():
 
     # Check if at least one API key is configured
     if api_key_manager.get_remaining_count() == 0:
-        logger.error("No API key configured. Please set GOOGLE_API_KEY in .env file")
+        logger.error("No API key configured. Please set GLM_API_KEY in .env file")
         feedback("error", "No API key configured")
         sys.exit(1)
-    
+
     # Clean up any existing audio file
     cleanup_audio_file()
-    
+
     # Start recording
     recording = True
     record_thread = threading.Thread(target=record_audio)
     record_thread.start()
     feedback("start")
-    
+
     # Wait for user to stop recording (Ctrl+C will set recording to False)
     record_thread.join()
-        
-    # Transcribe the recorded audio
+
+    # Transcribe recorded audio
     if os.path.exists(AUDIO_FILE):
         transcribe_audio()
-        
+
     cleanup_audio_file()
 
 

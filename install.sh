@@ -229,18 +229,18 @@ setup_env() {
     if [[ ! -f ".env" ]]; then
         echo ""
         echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
-        echo -e "${YELLOW}                    Google API Key Required                      ${NC}"
+        echo -e "${YELLOW}                      GLM API Key Required                        ${NC}"
         echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
         echo ""
-        echo "This app uses Google Gemini API for speech-to-text transcription."
+        echo "This app uses GLM Audio API for speech-to-text transcription."
         echo ""
-        echo "Get your free API key from:"
-        echo -e "${BLUE}https://aistudio.google.com/app/apikey${NC}"
+        echo "Get your API key from:"
+        echo -e "${BLUE}https://z.ai/manage-apikey/apikey-list${NC}"
         echo ""
         echo "Steps:"
         echo "  1. Open the link above"
-        echo "  2. Sign in with your Google account"
-        echo "  3. Click 'Create API key'"
+        echo "  2. Sign in or create an account"
+        echo "  3. Create a new API key"
         echo "  4. Copy the API key"
         echo ""
         echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
@@ -248,23 +248,23 @@ setup_env() {
 
         # Prompt for API key
         while true; do
-            read -p "Enter your Google API key (or press Enter to skip): " API_KEY
+            read -p "Enter your GLM API key (or press Enter to skip): " API_KEY
 
             if [[ -z "$API_KEY" ]]; then
                 echo ""
                 print_warning "Skipping API key setup. You'll need to add it manually later."
                 cat > .env << EOF
-# Google API Key
-# Get your API key from: https://aistudio.google.com/app/apikey
-GOOGLE_API_KEY=your_google_api_key_here
+# GLM API Key for Audio Transcription
+# Get your API key from: https://z.ai/manage-apikey/apikey-list
+GLM_API_KEY=your_glm_api_key_here
 EOF
                 break
             else
                 echo ""
                 cat > .env << EOF
-# Google API Key
-# Get your API key from: https://aistudio.google.com/app/apikey
-GOOGLE_API_KEY=$API_KEY
+# GLM API Key for Audio Transcription
+# Get your API key from: https://z.ai/manage-apikey/apikey-list
+GLM_API_KEY=$API_KEY
 EOF
                 print_success "API key saved to .env file"
                 break
@@ -427,9 +427,9 @@ show_usage() {
     echo -e "${BLUE}1. API Key:${NC}"
 
     # Check if API key is properly set
-    if [[ -f "$INSTALL_DIR/.env" ]] && grep -q "your_google_api_key_here\|your_api_key_here" "$INSTALL_DIR/.env"; then
+    if [[ -f "$INSTALL_DIR/.env" ]] && grep -q "your_glm_api_key_here\|your_api_key_here" "$INSTALL_DIR/.env"; then
         echo -e "${RED}   ⚠️  API key not set! Edit: $INSTALL_DIR/.env${NC}"
-        echo "   Get your key from: https://aistudio.google.com/app/apikey"
+        echo "   Get your key from: https://z.ai/manage-apikey/apikey-list"
     else
         echo -e "${GREEN}   ✓ API key configured!${NC}"
     fi
@@ -453,7 +453,7 @@ show_usage() {
     echo ""
     echo -e "${BLUE}4. System Requirements:${NC}"
     echo "   • Working microphone with system permissions"
-    echo "   • Google API key (free tier available)"
+    echo "   • GLM API key from https://z.ai"
     echo ""
     echo -e "${BLUE}5. Session Type:${NC}"
     if [[ "$SESSION_TYPE" == "wayland" ]]; then
