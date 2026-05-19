@@ -2,9 +2,30 @@
 
 ## Project Overview
 
-Implement a professional, production-ready Speech-to-Text (STT) typing application for Linux that captures microphone audio and automatically types the transcribed text using local Whisper AI models. This is a complete replacement for cloud-based APIs (Gemini/GLM) with a focus on privacy, cost savings, and performance.
+Implement a **dead simple, user-friendly** Speech-to-Text (STT) typing application for Linux that captures microphone audio and automatically types the transcribed text using local Whisper AI models. This is a complete replacement for cloud-based APIs (Gemini/GLM) with a focus on **extreme ease of use** - anyone should be able to install and use this without technical knowledge.
+
+**Core Philosophy:** Make it as simple as installing a mobile app. No manual configuration, no technical setup, no command-line expertise required.
 
 ## Core Requirements
+
+### 0. **Extreme Ease of Use** (MOST IMPORTANT)
+
+**Installation must be automatic:**
+- Single `./install.sh` command that does everything
+- Auto-detect system (Wayland/X11, Python version, etc.)
+- Auto-install all system dependencies
+- Auto-setup Python environment
+- Auto-configure microphone permissions
+- Download Whisper models automatically
+- Create desktop shortcuts/keyboard bindings
+- Test everything during installation
+
+**User experience after installation:**
+- Press keyboard shortcut → App starts working
+- No configuration files to edit
+- No terminal commands needed
+- No technical knowledge required
+- "Just works" like a mobile app
 
 ### 1. **Privacy & Cost**
 - 100% offline operation after initial model download
@@ -31,6 +52,79 @@ Implement a professional, production-ready Speech-to-Text (STT) typing applicati
 ## Technical Specifications
 
 ### **Architecture Requirements**
+
+**Installation & Setup (CRITICAL - Make This Foolproof):**
+
+**install.sh must handle:**
+```bash
+#!/bin/bash
+# This script must make installation completely automatic
+
+echo "🎙️ STT Typer - Whisper Edition"
+echo "Installing..."
+
+# 1. Detect system
+echo "Detecting your system..."
+# Detect Wayland vs X11
+# Detect Python version
+# Detect available dependencies
+
+# 2. Install system dependencies
+echo "Installing system dependencies..."
+# Auto-install: portaudio, libnotify, canberra, etc.
+# Use appropriate package manager (apt/dnf/pacman)
+
+# 3. Setup Python environment
+echo "Setting up Python environment..."
+# Install uv if needed
+# Create virtual environment
+# Install Python dependencies
+
+# 4. Configure microphone
+echo "Setting up microphone..."
+# Test microphone access
+# Set volume to 100%
+# Configure permissions
+
+# 5. Download Whisper models
+echo "Downloading Whisper models (first time only)..."
+# Download in background with progress bar
+# Show download progress
+
+# 6. Create desktop shortcuts
+echo "Creating shortcuts..."
+# Add to application menu
+# Create keyboard shortcuts (Super+S or similar)
+# Make scripts executable
+
+# 7. Test installation
+echo "Testing installation..."
+# Run quick test
+# Verify microphone works
+# Verify typing works
+
+# 8. Show success message
+echo "✅ Installation complete!"
+echo "Press Super+S to start recording"
+```
+
+**User guide should be:**
+```
+INSTALLATION:
+1. chmod +x install.sh
+2. ./install.sh
+3. That's it!
+
+USAGE:
+- Press Super+S to start/stop recording
+- Press Super+L to toggle language
+- Or use desktop menu
+
+TROUBLESHOOTING:
+- If typing doesn't work: run ./install.sh again
+- If microphone doesn't work: check system settings
+- For help: check README.md or GitHub issues
+```
 
 **Simplified, practical structure:**
 ```
@@ -426,13 +520,96 @@ The implementation is successful when:
 
 ## Final Deliverable
 
-Provide:
-1. Clean, working Python code
-2. Shell scripts for easy operation
-3. Comprehensive README
-4. Example .env file
-5. Installation instructions
-6. Usage guide
-7. Troubleshooting section
+### **Required Files:**
 
-The implementation should be production-ready, well-tested, and provide an excellent user experience.
+1. **install.sh** - Automatic installation script
+   - Must handle everything automatically
+   - Clear progress messages
+   - Error handling with solutions
+   - Works on Ubuntu/Debian/Fedora/Arch
+
+2. **main.py** - Main application
+   - Clean, simple code
+   - Well-documented
+   - Robust error handling
+
+3. **toggle_stt.sh** - Easy start/stop script
+   - Background operation
+   - PID management
+   - Notifications
+
+4. **toggle_stt_lang.sh** - Language toggle
+   - Simple operation
+   - Clear feedback
+
+5. **README.md** - User-friendly documentation
+   - Simple installation instructions
+   - Clear usage guide
+   - Troubleshooting section
+   - Screenshots/diagrams if possible
+
+6. **.env.example** - Configuration template
+   - Well-commented
+   - Sensible defaults
+   - All options explained
+
+### **README.md Structure:**
+
+```markdown
+# STT Typer - Whisper Edition
+
+🎙️ **Speech-to-text typing for Linux using local AI**
+
+## Features
+- ✅ Works offline - no internet needed
+- ✅ Free - no API costs
+- ✅ Private - all processing happens locally
+- ✅ Fast - transcribes in seconds
+- ✅ Multi-language - Bengali & English support
+
+## Quick Start (3 steps)
+
+### 1. Install
+\`\`\`bash
+chmod +x install.sh
+./install.sh
+\`\`\`
+
+### 2. Use
+- Press **Super+S** to start/stop recording
+- Press **Super+L** to toggle language
+- Or find "STT Typer" in your application menu
+
+### 3. Done!
+Your speech is automatically transcribed and typed.
+
+## How It Works
+1. Press shortcut to start recording
+2. Speak into your microphone
+3. Press shortcut again to stop
+4. Your speech appears as text automatically
+
+## System Requirements
+- Linux (Wayland or X11)
+- Microphone
+- 2GB RAM minimum (4GB recommended)
+
+## Troubleshooting
+**Problem:** Typing doesn't work
+**Solution:** Run `./install.sh` again
+
+**Problem:** Microphone not working
+**Solution:** Check system microphone settings
+
+**Problem:** App is slow
+**Solution:** First run downloads models (~2GB), then it's fast
+
+## Advanced Usage
+[Configuration options, custom shortcuts, etc.]
+
+## Support
+- GitHub Issues: [link]
+- Documentation: [link]
+```
+
+The implementation must be **production-ready, well-tested, and provide an excellent user experience for non-technical users.**
