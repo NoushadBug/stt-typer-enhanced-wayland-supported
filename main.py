@@ -1,24 +1,217 @@
 import logging
 import os
+import random
 import signal
+import subprocess
 import sys
 import time
-import subprocess
-import config
-from audio_recorder import AudioRecorder
-from whisper_transcriber import WhisperTranscriber
-from wayland_typer import WaylandTyper
+import wave
+from typing import List, Optional
+import pyaudio
+import threading
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(config.LOG_FILE),
-        logging.StreamHandler(sys.stdout)
-    ]
-)
+load_dotenv()
+
+# Configure logger before any class that uses it
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+class ModelManager:
+    """Manages Gemini models with rotation for STT transcription."""
+
+    # Models that support audio input, ordered by preference
+    # Gemini 2.5 series (Stable) - best for production
+    # Gemini 3 series (Preview) - latest capabilities but may have rate limits
+    MODELS = [
+        "gemini-2.5-flash",  # Stable, balanced price-performance
+        "gemini-3.1-flash-lite-preview",  # Preview, most intelligent"
+        "gemini-3-flash-preview",  # Preview, latest gen
+        "gemini-2.5-flash-lite",  # Stable, ultra-fast, cost-efficient
+        "gemini-2.5-pro",  # Stable, best accuracy
+        "gemini-3-pro-preview",  # Preview, most intelligent
+    ]
+
+    # Path to .env file for storing last used model
+    ENV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+
+    def __init__(self):
+        self.models: List[str] = []
+        self.failed_models: set = set()
+        self.current_model: Optional[str] = None
+        self._load_models()
+
+    def _load_models(self):
+        """Load models from environment or use defaults."""
+        # Support custom model list via GEMINI_MODELS env var (comma-separated)
+        custom_models = os.getenv("GEMINI_MODELS", "")
+        if custom_models:
+            for model in custom_models.split(","):
+                model = model.strip()
+                if model:
+                    self.models.append(model)
+        else:
+            # Use default models
+            self.models = self.MODELS.copy()
+
+        # Load last used model from environment (if set)
+        last_model = os.getenv("LAST_USED_MODEL", "")
+        if last_model and last_model in self.models:
+            self.current_model = last_model
+
+        logger.info(f"Loaded {len(self.models)} model(s): {', '.join(self.models)}")
+        if self.current_model:
+            logger.info(f"Resuming from last used model: {self.current_model}")
+
+    def get_next_model(self) -> Optional[str]:
+        """Get the next model in rotation that hasn't failed recently."""
+        if not self.models:
+            return None
+
+        # Filter out recently failed models
+        available_models = [m for m in self.models if m not in self.failed_models]
+
+        if not available_models:
+            # All models failed, reset and try again
+            logger.warning("All models failed recently, resetting failed status")
+            self.failed_models.clear()
+            available_models = self.models
+
+        # Sequential rotation - get next model after current, or first if none
+        if self.current_model is None or self.current_model not in available_models:
+            self.current_model = available_models[0]
+        else:
+            try:
+                current_index = available_models.index(self.current_model)
+                next_index = (current_index + 1) % len(available_models)
+                self.current_model = available_models[next_index]
+            except ValueError:
+                self.current_model = available_models[0]
+
+        # Save the current model to .env file
+        self._save_last_model(self.current_model)
+
+        return self.current_model
+
+    def _save_last_model(self, model: str):
+        """Save the last used model to .env file."""
+        try:
+            # Read existing .env file
+            env_lines = []
+            if os.path.exists(self.ENV_FILE):
+                with open(self.ENV_FILE, "r") as f:
+                    env_lines = f.readlines()
+
+            # Update or add LAST_USED_MODEL
+            updated = False
+            for i, line in enumerate(env_lines):
+                if line.startswith("LAST_USED_MODEL="):
+                    env_lines[i] = f"LAST_USED_MODEL={model}\n"
+                    updated = True
+                    break
+
+            if not updated:
+                env_lines.append(
+                    f"\n# Last used model (auto-updated)\nLAST_USED_MODEL={model}\n"
+                )
+
+            # Write back to .env file
+            with open(self.ENV_FILE, "w") as f:
+                f.writelines(env_lines)
+
+        except Exception as e:
+            logger.warning(f"Could not save last used model to .env: {e}")
+
+    def mark_failed(self, model: str):
+        """Mark a model as failed."""
+        if model in self.models:
+            self.failed_models.add(model)
+            logger.warning(
+                f"Marked model '{model}' as failed ({len(self.failed_models)}/{len(self.models)} failed)"
+            )
+
+    def mark_success(self, model: str):
+        """Mark a model as successful (remove from failed set)."""
+        self.failed_models.discard(model)
+
+    def get_remaining_count(self) -> int:
+        """Get count of available (non-failed) models."""
+        return len([m for m in self.models if m not in self.failed_models])
+
+
+class APIKeyManager:
+    """Manages multiple API keys with rotation and retry logic."""
+
+    def __init__(self):
+        self.api_keys: List[str] = []
+        self.failed_keys: set = set()
+        self.current_key: Optional[str] = None
+        self._load_api_keys()
+
+    def _load_api_keys(self):
+        """Load API keys from environment variables."""
+        # Support multiple keys: GOOGLE_API_KEY, GOOGLE_API_KEY_2, GOOGLE_API_KEY_3, etc.
+        primary_key = os.getenv("GOOGLE_API_KEY")
+        if primary_key:
+            self.api_keys.append(primary_key)
+
+        # Load additional keys
+        index = 2
+        while True:
+            key = os.getenv(f"GOOGLE_API_KEY_{index}")
+            if not key:
+                break
+            if key not in self.api_keys:
+                self.api_keys.append(key)
+            index += 1
+
+        # Also support comma-separated list in GOOGLE_API_KEYS (plural)
+        keys_list = os.getenv("GOOGLE_API_KEYS", "")
+        if keys_list:
+            for key in keys_list.split(","):
+                key = key.strip()
+                if key and key not in self.api_keys:
+                    self.api_keys.append(key)
+
+        logger.info(f"Loaded {len(self.api_keys)} API key(s)")
+
+    def get_key(self) -> Optional[str]:
+        """Get a random API key that hasn't failed recently."""
+        if not self.api_keys:
+            return None
+
+        # Filter out recently failed keys
+        available_keys = [k for k in self.api_keys if k not in self.failed_keys]
+
+        if not available_keys:
+            # All keys failed, reset and try again
+            logger.warning("All API keys failed recently, resetting failed status")
+            self.failed_keys.clear()
+            available_keys = self.api_keys
+
+        # Random selection for load balancing
+        self.current_key = random.choice(available_keys)
+        return self.current_key
+
+    def mark_failed(self, key: str):
+        """Mark a key as failed."""
+        if key in self.api_keys:
+            self.failed_keys.add(key)
+            logger.warning(
+                f"Marked API key as failed ({len(self.failed_keys)}/{len(self.api_keys)} failed)"
+            )
+
+    def mark_success(self, key: str):
+        """Mark a key as successful (remove from failed set)."""
+        self.failed_keys.discard(key)
+
+    def get_remaining_count(self) -> int:
+        """Get count of available (non-failed) keys."""
+        return len([k for k in self.api_keys if k not in self.failed_keys])
+
 
 def check_and_set_mic_volume():
     """Check microphone volume and set to 100% if too low or muted."""
@@ -103,107 +296,543 @@ def check_and_set_mic_volume():
         logger.warning(f"Error checking microphone volume: {e}")
         return False
 
-class STTTyperApp:
-    def __init__(self):
-        self.recorder = AudioRecorder()
-        self.transcriber = WhisperTranscriber()
-        self.typer = WaylandTyper()
-        self.running = True
 
-    def signal_handler(self, signum, frame):
-        """Handle stop signals."""
-        logger.info(f"Received signal {signum}, stopping...")
-        self.running = False
+def feedback(event: str, message: str = ""):
+    """Provide audio and visual feedback to user.
 
-    def provide_feedback(self, event, message=""):
-        """Provide visual and audio feedback."""
-        notifications = {
-            "start": ("🎙️ Recording Started", "Speak now...", "audio-input-microphone", "device-added"),
-            "stop": ("⏹️ Recording Stopped", "Transcribing...", "audio-x-generic", "device-removed"),
-            "done": ("✅ Text Typed", message[:100] if message else "Done!", "dialog-ok", "message-new-instant"),
-            "error": ("❌ Error", message or "Something went wrong", "dialog-error", "dialog-error"),
-        }
+    Args:
+        event: One of 'start', 'stop', 'done', 'error'
+        message: Optional message to display in notification
+    """
+    notifications = {
+        "start": (
+            "stt: 🎙️ Recording Started",
+            "Speak now...",
+            "audio-input-microphone",
+            "device-added",
+        ),
+        "stop": (
+            "stt: ⏹️ Recording Stopped",
+            "Transcribing...",
+            "audio-x-generic",
+            "device-removed",
+        ),
+        "done": (
+            "stt: ✅ Text Typed",
+            message[:100] if message else "Done!",
+            "dialog-ok",
+            "message-new-instant",
+        ),
+        "error": (
+            "stt: ❌ Error",
+            message or "Something went wrong",
+            "dialog-error",
+            "dialog-error",
+        ),
+    }
 
-        title, body, icon, sound = notifications.get(
-            event, ("STT Typer", message, "dialog-information", "bell")
+    title, body, icon, sound = notifications.get(
+        event, ("stt: STT Typer", message, "dialog-information", "bell")
+    )
+
+    # Visual notification via notify-send (auto-dismiss quickly, don't persist)
+    try:
+        subprocess.Popen(
+            [
+                "notify-send",
+                "-i",
+                icon,
+                "-t",
+                "500",
+                "-h",
+                "string:transient:1",
+                title,
+                body,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        pass  # notify-send not installed, skip silently
+
+    # Audio feedback via canberra-gtk-play (uses system sound theme)
+    try:
+        subprocess.Popen(
+            ["canberra-gtk-play", "-i", sound],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        pass  # canberra-gtk-play not installed, skip silently
+
+
+# Initialize managers
+model_manager = ModelManager()
+api_key_manager = APIKeyManager()
+
+# Audio recording parameters
+FORMAT = pyaudio.paInt16
+CHANNELS = 1
+RATE = 16000
+AUDIO_FILE = "/tmp/stt_recording.wav"
+
+# Bengali mode flag
+BENGALI_MODE = os.getenv("BENGALI_MODE", "0") == "1"
+
+# Global variables for recording control
+recording = False
+record_thread = None
+
+
+def signal_handler(signum, frame):
+    """Handle shutdown signals gracefully"""
+    global recording
+    recording = False
+    feedback("stop")
+
+
+def cleanup_audio_file():
+    """Remove temporary audio file"""
+    try:
+        if os.path.exists(AUDIO_FILE):
+            os.remove(AUDIO_FILE)
+    except Exception as e:
+        logger.error(f"Error cleaning up audio file: {e}")
+
+
+def record_audio():
+    """Record audio continuously until stopped"""
+    global recording
+
+    audio = pyaudio.PyAudio()
+
+    try:
+        stream = audio.open(
+            format=FORMAT,
+            channels=CHANNELS,
+            rate=RATE,
+            input=True,
+            frames_per_buffer=1024,
         )
 
-        # Visual notification
-        try:
-            subprocess.Popen(["notify-send", "-i", icon, "-t", "1000", title, body])
-        except FileNotFoundError:
-            pass
+        frames = []
 
-        # Audio feedback
-        try:
-            subprocess.Popen(["canberra-gtk-play", "-i", sound])
-        except FileNotFoundError:
-            pass
+        while recording:
+            data = stream.read(1024)
+            frames.append(data)
 
-    def run(self):
-        # Set up signal handlers
-        signal.signal(signal.SIGINT, self.signal_handler)
-        signal.signal(signal.SIGTERM, self.signal_handler)
+        # Save recorded audio to file
+        with wave.open(AUDIO_FILE, "wb") as wf:
+            wf.setnchannels(CHANNELS)
+            wf.setsampwidth(audio.get_sample_size(FORMAT))
+            wf.setframerate(RATE)
+            wf.writeframes(b"".join(frames))
 
-        try:
-            # Check mic volume
-            check_and_set_mic_volume()
+    except Exception as e:
+        logger.error(f"Error during recording: {e}")
+    finally:
+        if "stream" in locals():
+            stream.stop_stream()
+            stream.close()
+        audio.terminate()
 
-            # 1. Start model loading in background
-            loading_future = self.transcriber.load_model_async()
 
-            # 2. Start recording immediately
-            self.recorder.start_recording()
+def type_text_uinput(text):
+    """Type text using evdev/uinput (works on Wayland)"""
+    try:
+        from evdev import UInput, ecodes as e
 
-            mode_text = "Bengali Mode" if config.BENGALI_MODE else "English Mode"
-            self.provide_feedback("start", f"{mode_text} - Speak now...")
-            logger.info(f"App started in {mode_text}")
+        # Comprehensive key mapping for all common characters
+        KEY_MAP = {
+            # Letters
+            "a": e.KEY_A,
+            "b": e.KEY_B,
+            "c": e.KEY_C,
+            "d": e.KEY_D,
+            "e": e.KEY_E,
+            "f": e.KEY_F,
+            "g": e.KEY_G,
+            "h": e.KEY_H,
+            "i": e.KEY_I,
+            "j": e.KEY_J,
+            "k": e.KEY_K,
+            "l": e.KEY_L,
+            "m": e.KEY_M,
+            "n": e.KEY_N,
+            "o": e.KEY_O,
+            "p": e.KEY_P,
+            "q": e.KEY_Q,
+            "r": e.KEY_R,
+            "s": e.KEY_S,
+            "t": e.KEY_T,
+            "u": e.KEY_U,
+            "v": e.KEY_V,
+            "w": e.KEY_W,
+            "x": e.KEY_X,
+            "y": e.KEY_Y,
+            "z": e.KEY_Z,
+            # Numbers
+            "0": e.KEY_0,
+            "1": e.KEY_1,
+            "2": e.KEY_2,
+            "3": e.KEY_3,
+            "4": e.KEY_4,
+            "5": e.KEY_5,
+            "6": e.KEY_6,
+            "7": e.KEY_7,
+            "8": e.KEY_8,
+            "9": e.KEY_9,
+            # Basic punctuation (no shift)
+            " ": e.KEY_SPACE,
+            ".": e.KEY_DOT,
+            ",": e.KEY_COMMA,
+            "-": e.KEY_MINUS,
+            "=": e.KEY_EQUAL,
+            "[": e.KEY_LEFTBRACE,
+            "]": e.KEY_RIGHTBRACE,
+            ";": e.KEY_SEMICOLON,
+            "'": e.KEY_APOSTROPHE,
+            "\\": e.KEY_BACKSLASH,
+            "/": e.KEY_SLASH,
+            "`": e.KEY_GRAVE,
+        }
 
-            # 3. Wait for stop signal
-            while self.running:
-                time.sleep(0.1)
+        # Characters that require shift key (base key mapping)
+        SHIFT_KEY_MAP = {
+            "!": e.KEY_1,
+            "@": e.KEY_2,
+            "#": e.KEY_3,
+            "$": e.KEY_4,
+            "%": e.KEY_5,
+            "^": e.KEY_6,
+            "&": e.KEY_7,
+            "*": e.KEY_8,
+            "(": e.KEY_9,
+            ")": e.KEY_0,
+            "_": e.KEY_MINUS,
+            "+": e.KEY_EQUAL,
+            "{": e.KEY_LEFTBRACE,
+            "}": e.KEY_RIGHTBRACE,
+            ":": e.KEY_SEMICOLON,
+            '"': e.KEY_APOSTROPHE,
+            "|": e.KEY_BACKSLASH,
+            "?": e.KEY_SLASH,
+            "~": e.KEY_GRAVE,
+            "<": e.KEY_COMMA,
+            ">": e.KEY_DOT,
+        }
 
-            # 4. Stop recording
-            audio_path = self.recorder.stop_recording()
-            self.provide_feedback("stop")
+        SHIFT_CHARS = set('ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}|:"<>?')
 
-            if not audio_path or not os.path.exists(audio_path):
-                logger.error("No audio recorded or file missing")
-                return
+        ui = UInput()
+        time.sleep(0.1)  # Give time for uinput to initialize
 
-            # 5. Wait for model to finish loading if needed
-            if not self.transcriber.is_loaded():
-                logger.info("Waiting for Whisper model to finish loading...")
-                loading_future.result()
+        typed_count = 0
+        skipped_count = 0
 
-            # 6. Transcribe
-            logger.info("Starting transcription...")
-            if config.BENGALI_MODE:
-                text = self.transcriber.transcribe(audio_path, language="bn")
+        for char in text:
+            lower_char = char.lower()
+            need_shift = char in SHIFT_CHARS
+
+            # Check shift characters first
+            if char in SHIFT_KEY_MAP:
+                key = SHIFT_KEY_MAP[char]
+                need_shift = True
             else:
-                text = self.transcriber.transcribe(audio_path, language=None, translate=True)
+                key = KEY_MAP.get(lower_char)
+                if not key:
+                    skipped_count += 1
+                    logger.debug(f"Skipped character: {char!r} (ord: {ord(char)})")
+                    continue
 
-            if text:
-                # 7. Type text
-                if self.typer.type_text(text):
-                    self.provide_feedback("done", text)
+            # Press shift if needed
+            if need_shift:
+                ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 1)
+                ui.syn()
+
+            # Press and release the key
+            ui.write(e.EV_KEY, key, 1)  # Key down
+            ui.syn()
+            ui.write(e.EV_KEY, key, 0)  # Key up
+            ui.syn()
+
+            # Release shift if it was pressed
+            if need_shift:
+                ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 0)
+                ui.syn()
+
+            typed_count += 1
+            time.sleep(0.01)  # Small delay between characters
+
+        ui.close()
+
+        if skipped_count > 0:
+            logger.warning(
+                f"Skipped {skipped_count} unsupported characters, typed {typed_count}"
+            )
+
+        return True
+
+    except ImportError:
+        logger.error(
+            "evdev not installed. Install with: pip install evdev --break-system-packages"
+        )
+        return False
+    except PermissionError:
+        logger.error(
+            "Permission denied for /dev/uinput. Run: sudo chmod 666 /dev/uinput"
+        )
+        return False
+    except Exception as e:
+        logger.error(f"uinput error: {e}")
+        return False
+
+
+def type_text_wayland(text):
+    """Type text using Wayland-compatible methods with fallbacks"""
+
+    # Always copy to clipboard for easy paste
+    try:
+        subprocess.run(["wl-copy"], input=text.encode(), check=True, timeout=2)
+    except (
+        FileNotFoundError,
+        subprocess.TimeoutExpired,
+        subprocess.CalledProcessError,
+    ):
+        logger.warning("Could not copy to clipboard")
+
+    # Check if text contains non-ASCII characters (like Bengali)
+    is_non_ascii = any(ord(c) > 127 for c in text)
+
+    # For non-ASCII (Bengali), use clipboard-based typing directly
+    if is_non_ascii:
+        logger.info("Non-ASCII text detected, using clipboard paste")
+        try:
+            subprocess.run(["wtype", "-M", "ctrl", "-P", "v", "-m", "ctrl"], timeout=2)
+            return True
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            pass
+        try:
+            subprocess.run(
+                ["ydotool", "key", "29:1", "47:1", "29:0", "47:0"], timeout=2
+            )
+            return True
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            pass
+        feedback("done", "Text in clipboard (paste failed)")
+        return False
+
+    # Method 1: Try uinput (most reliable for Wayland) for ASCII text
+    if type_text_uinput(text):
+        return True
+
+    # Method 2: Try wtype
+    try:
+        result = subprocess.run(["wtype", text], capture_output=True, timeout=5)
+        if result.returncode == 0:
+            return True
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+
+    # Method 3: Try ydotool
+    try:
+        result = subprocess.run(
+            ["ydotool", "type", text], capture_output=True, timeout=5
+        )
+        if result.returncode == 0:
+            return True
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+
+    # Method 4: Try wl-clipboard + paste
+    try:
+        subprocess.run(["wtype", "-M", "ctrl", "-P", "v", "-m", "ctrl"], timeout=2)
+        return True
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+
+    # If all methods fail, clipboard already has the text
+    logger.error(
+        "No typing method worked. Please ensure /dev/uinput has permissions: sudo chmod 666 /dev/uinput"
+    )
+    feedback("done", "Text in clipboard (typing failed)")
+    return False
+
+
+def transcribe_audio():
+    """Send audio file to Google Gemini for transcription with API key + model rotation."""
+    if not os.path.exists(AUDIO_FILE):
+        return
+
+    # Calculate max retries based on available keys and models
+    total_combinations = (
+        api_key_manager.get_remaining_count() * model_manager.get_remaining_count()
+    )
+
+    if total_combinations == 0:
+        feedback(
+            "error",
+            "All API keys and/or models failed. Please check your configuration.",
+        )
+        logger.error(
+            "All API keys and/or models have failed. Cannot proceed with transcription."
+        )
+        return
+
+    last_error = None
+    attempt_count = 0
+    max_attempts = total_combinations * 2  # Allow multiple full rotations
+
+    while attempt_count < max_attempts:
+        current_key = api_key_manager.get_key()
+        current_model = model_manager.get_next_model()
+
+        if not current_key or not current_model:
+            logger.error("No API key or model available")
+            feedback("error", "No API key or model configured")
+            return
+
+        attempt_count += 1
+        logger.info(
+            f"Attempt {attempt_count}/{max_attempts}: Using model '{current_model}'"
+        )
+
+        try:
+            client = genai.Client(api_key=current_key)
+
+            myfile = client.files.upload(file=AUDIO_FILE)
+
+            # Set prompt based on mode
+            if BENGALI_MODE:
+                prompt = "Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct Bengali (বাংলা). If you hear any language other than Bengali, translate it to Bengali."
+                logger.info("Bengali mode enabled")
+            else:
+                prompt = "Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct english. IF YOU HEAR ANYTHING ELSE THAN ENGLISH, TRANSLATE IT TO ENGLISH."
+
+            response = client.models.generate_content(
+                model=current_model,
+                contents=[
+                    prompt,
+                    myfile,
+                ],
+            )
+
+            # Mark the key and model as successful
+            api_key_manager.mark_success(current_key)
+            model_manager.mark_success(current_model)
+
+            if response.text:
+                # Strip any trailing whitespace/newlines that might cause Enter to be pressed
+                clean_text = response.text.strip()
+
+                logger.info(
+                    f"Transcription successful with '{current_model}', text length: {len(clean_text)} characters"
+                )
+
+                # Use Wayland-compatible typing
+                if type_text_wayland(clean_text):
+                    feedback("done", clean_text)
                 else:
-                    self.provide_feedback("error", "Failed to type text. Copied to clipboard.")
+                    feedback("error", "Failed to type text")
             else:
-                self.provide_feedback("error", "No speech detected")
+                feedback("error", "No transcription received")
+            return  # Success, exit the retry loop
 
         except Exception as e:
-            logger.exception(f"An error occurred: {e}")
-            self.provide_feedback("error", str(e))
-        finally:
-            # Cleanup
-            if os.path.exists(config.AUDIO_FILE):
-                os.remove(config.AUDIO_FILE)
-            logger.info("App finished and cleaned up")
+            last_error = e
+            error_str = str(e).lower()
+
+            # Check for rate limit or server errors (403, 429, 5xx, 502, 529, etc.)
+            is_retryable = any(
+                code in error_str
+                for code in [
+                    "403",
+                    "429",
+                    "500",
+                    "502",
+                    "503",
+                    "504",
+                    "529",
+                    "599",
+                    "rate limit",
+                    "quota",
+                    "overloaded",
+                    "timeout",
+                ]
+            )
+
+            if is_retryable:
+                # Mark both key and model as failed
+                api_key_manager.mark_failed(current_key)
+                model_manager.mark_failed(current_model)
+
+                remaining_keys = api_key_manager.get_remaining_count()
+                remaining_models = model_manager.get_remaining_count()
+
+                logger.warning(
+                    f"API error (retryable): {e}. Remaining: {remaining_keys} keys, {remaining_models} models"
+                )
+
+                if remaining_keys > 0 and remaining_models > 0:
+                    time.sleep(0.3)  # Brief pause before retrying
+                    continue
+                else:
+                    feedback(
+                        "error", "All API keys and/or models failed or rate limited"
+                    )
+                    break
+            else:
+                # Non-retryable error (auth, invalid request, etc.)
+                logger.error(f"Non-retryable API error: {e}")
+                feedback("error", f"API Error: {str(e)[:100]}")
+                return
+
+    # All retries exhausted
+    logger.error(
+        f"Transcription failed after {attempt_count} attempts. Last error: {last_error}"
+    )
+    feedback("error", f"Failed after {attempt_count} attempts")
+
 
 def main():
-    app = STTTyperApp()
-    app.run()
+    global recording, record_thread
+
+    # Set up signal handlers for graceful shutdown
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+
+    # Check if at least one API key is configured
+    if api_key_manager.get_remaining_count() == 0:
+        logger.error("No API key configured. Please set GOOGLE_API_KEY in .env file")
+        feedback("error", "No API key configured")
+        sys.exit(1)
+
+    # Clean up any existing audio file
+    cleanup_audio_file()
+
+    # Check and set microphone volume to 100% if needed
+    mic_volume_changed = check_and_set_mic_volume()
+    if mic_volume_changed:
+        time.sleep(0.2)  # Brief pause for volume change to take effect
+
+    # Start recording
+    recording = True
+    record_thread = threading.Thread(target=record_audio)
+    record_thread.start()
+    if BENGALI_MODE:
+        feedback("start", "Bengali Mode - Speak in Bengali")
+    else:
+        feedback("start")
+
+    # Wait for user to stop recording (Ctrl+C will set recording to False)
+    record_thread.join()
+
+    # Transcribe the recorded audio
+    if os.path.exists(AUDIO_FILE):
+        transcribe_audio()
+
+    cleanup_audio_file()
+
 
 if __name__ == "__main__":
     main()

@@ -1,52 +1,38 @@
 #!/bin/bash
 
-# STT Typer Language Toggle Script
-# Toggles between English and Bengali mode
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/.env"
+PID_FILE="/tmp/stt_typer.pid"
 FLAG_FILE="/tmp/stt_typer_bengali.flag"
+LOG_FILE="/tmp/stt_typer.log"
 
-# 1. Determine current mode
-BENGALI_MODE=0
-if [ -f "$ENV_FILE" ]; then
-    if grep -q "BENGALI_MODE=1" "$ENV_FILE"; then
-        BENGALI_MODE=1
-    fi
-fi
 if [ -f "$FLAG_FILE" ]; then
-    BENGALI_MODE=1
-fi
-
-# 2. Toggle mode
-if [ "$BENGALI_MODE" -eq 1 ]; then
-    # Switch to English
-    if [ -f "$ENV_FILE" ]; then
-        sed -i 's/BENGALI_MODE=1/BENGALI_MODE=0/' "$ENV_FILE"
-    fi
-    rm -f "$FLAG_FILE"
-    notify-send -t 1000 "STT Typer" "Switched to English Mode"
-    echo "Switched to English mode"
+    CURRENT_MODE="bengali"
 else
-    # Switch to Bengali
-    if [ -f "$ENV_FILE" ]; then
-        if grep -q "BENGALI_MODE=" "$ENV_FILE"; then
-            sed -i 's/BENGALI_MODE=0/BENGALI_MODE=1/' "$ENV_FILE"
-        else
-            echo "BENGALI_MODE=1" >> "$ENV_FILE"
-        fi
-    else
-        echo "BENGALI_MODE=1" > "$ENV_FILE"
-    fi
-    touch "$FLAG_FILE"
-    notify-send -t 1000 "STT Typer" "Switched to Bengali Mode"
-    echo "Switched to Bengali mode"
+    CURRENT_MODE="english"
 fi
 
-# 3. Restart app if it's running
-if pgrep -f "main.py" > /dev/null; then
-    echo "Restarting STT Typer..."
-    "$SCRIPT_DIR/toggle_stt.sh" # Stop
+if pgrep -f "stt-typer.*main.py" > /dev/null; then
+    pkill -f "stt-typer.*main.py"
+    
+    while pgrep -f "stt-typer.*main.py" > /dev/null; do
+        sleep 0.5
+    done
+    
     sleep 1
-    "$SCRIPT_DIR/toggle_stt.sh" # Start
 fi
+
+if [ "$CURRENT_MODE" = "bengali" ]; then
+    rm -f "$FLAG_FILE"
+    NEW_MODE="english"
+    notify-send -t 500 -h "string:transient:1" "STT Typer" "Switched to English"
+else
+    touch "$FLAG_FILE"
+    NEW_MODE="bengali"
+    notify-send -t 500 -h "string:transient:1" "STT Typer" "Switched to Bengali"
+fi
+
+cd "$SCRIPT_DIR"
+nohup env BENGALI_MODE=$( [ "$NEW_MODE" = "bengali" ] && echo 1 || echo 0 ) uv run main.py > "$LOG_FILE" 2>&1 &
+echo $! > "$PID_FILE"
+
+echo "STT Typer started in $NEW_MODE mode. PID: $(cat $PID_FILE)"
