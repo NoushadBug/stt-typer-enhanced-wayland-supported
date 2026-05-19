@@ -47,9 +47,13 @@ class STTTyper:
         self._model_loading_future = None
         self._executor: Optional[ThreadPoolExecutor] = None
         self.running = True
+        self._recorded_successfully = False
 
     def run(self) -> None:
         """Run the STT Typer application."""
+        audio_path = None
+        result = None
+
         try:
             # Set up signal handlers
             self._setup_signal_handlers()
@@ -98,19 +102,44 @@ class STTTyper:
                 provide_feedback(FeedbackType.ERROR, "Recording failed: Audio file not found")
                 return
 
+            # Mark that we have a valid recording
+            self._recorded_successfully = True
+
             # Wait for model to finish loading
             logger.info("Waiting for model to finish loading...")
-            try:
-                self._model_loading_future.result(timeout=60)
-                logger.info("Model loaded successfully")
-            except Exception as e:
-                logger.error(f"Model loading failed: {e}")
-                provide_feedback(FeedbackType.ERROR, f"Model loading failed: {e}")
-                return
+            self._model_loading_future.result(timeout=60)
+            logger.info("Model loaded successfully")
 
-            # Transcribe audio with automatic fallback
-            logger.info("Transcribing audio...")
+        except KeyboardInterrupt:
+            if self._recorded_successfully:
+                logger.info("Interrupt received after recording, waiting for model...")
+                # Wait for model to finish loading - retry on interrupt
+                while True:
+                    try:
+                        self._model_loading_future.result(timeout=60)
+                        logger.info("Model loaded successfully")
+                        break
+                    except KeyboardInterrupt:
+                        # Continue waiting - user wants transcription
+                        logger.info("Still waiting for model...")
+                        continue
+                    except Exception as e:
+                        logger.error(f"Model loading failed: {e}")
+                        provide_feedback(FeedbackType.ERROR, f"Model loading failed: {e}")
+                        return
+            else:
+                logger.info("Interrupted by user before recording completed")
+                return
+        except Exception as e:
+            logger.error(f"Unexpected error during recording: {e}", exc_info=True)
+            provide_feedback(FeedbackType.ERROR, str(e))
+            return
+
+        # Transcription happens outside the try/except so it won't be skipped
+        if audio_path and os.path.exists(audio_path):
             try:
+                # Transcribe audio with automatic fallback
+                logger.info("Transcribing audio...")
                 result = self.transcriber.transcribe_with_fallback(
                     audio_path=audio_path,
                     language=self.settings.get_transcription_language(),
@@ -124,31 +153,26 @@ class STTTyper:
                     f"text_length={len(result.text)}"
                 )
 
+                # Type the transcribed text
+                if not result.text:
+                    logger.warning("No text transcribed")
+                    provide_feedback(FeedbackType.ERROR, "No speech detected")
+                    return
+
+                logger.info("Typing transcribed text...")
+                if self.typer.type_text(result.text):
+                    logger.info("Text typed successfully")
+                    provide_feedback(FeedbackType.DONE, result.text)
+                else:
+                    logger.warning("Typing failed, but text is available in clipboard")
+                    provide_feedback(FeedbackType.DONE, "Text in clipboard (typing failed)")
+
             except Exception as e:
                 logger.error(f"Transcription failed: {e}")
                 provide_feedback(FeedbackType.ERROR, f"Transcription failed: {e}")
-                return
-
-            # Type the transcribed text
-            if not result.text:
-                logger.warning("No text transcribed")
-                provide_feedback(FeedbackType.ERROR, "No speech detected")
-                return
-
-            logger.info("Typing transcribed text...")
-            if self.typer.type_text(result.text):
-                logger.info("Text typed successfully")
-                provide_feedback(FeedbackType.DONE, result.text)
-            else:
-                logger.warning("Typing failed, but text is available in clipboard")
-                provide_feedback(FeedbackType.DONE, "Text in clipboard (typing failed)")
-
-        except KeyboardInterrupt:
-            logger.info("Interrupted by user")
-        except Exception as e:
-            logger.error(f"Unexpected error: {e}", exc_info=True)
-            provide_feedback(FeedbackType.ERROR, str(e))
-        finally:
+            finally:
+                self._cleanup()
+        else:
             self._cleanup()
 
     def _setup_signal_handlers(self) -> None:
@@ -157,8 +181,6 @@ class STTTyper:
             """Handle shutdown signals gracefully."""
             logger.info(f"Received signal {signum}, stopping...")
             self.running = False
-            if self.recorder.is_recording():
-                self.recorder.is_recording_flag = False # Force stop
 
         signal.signal(signal.SIGINT, signal_handler)
         signal.signal(signal.SIGTERM, signal_handler)
