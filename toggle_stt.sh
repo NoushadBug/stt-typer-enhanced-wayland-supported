@@ -5,29 +5,43 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PID_FILE="/tmp/stt_typer.pid"
+LOG_FILE="/tmp/stt_typer.log"
 
-if pgrep -f "stt-typer.*main.py" > /dev/null; then
+# Use pgrep to find the running process. We look for 'uv run main.py' or just 'main.py'
+if pgrep -f "uv run main.py" > /dev/null || pgrep -f "python.*main.py" > /dev/null; then
     echo "STT Typer is running. Stopping gracefully..."
-    pkill -f "stt-typer.*main.py"
+    # Send SIGINT to allow graceful cleanup and transcription
+    pkill -INT -f "uv run main.py" || pkill -INT -f "python.*main.py"
 
-    while pgrep -f "stt-typer.*main.py" > /dev/null; do
+    # Wait for the process to exit
+    MAX_WAIT=10
+    COUNT=0
+    while (pgrep -f "uv run main.py" > /dev/null || pgrep -f "python.*main.py" > /dev/null) && [ $COUNT -lt $MAX_WAIT ]; do
         sleep 1
+        COUNT=$((COUNT+1))
     done
 
+    # Force kill if still running
+    if pgrep -f "uv run main.py" > /dev/null || pgrep -f "python.*main.py" > /dev/null; then
+        pkill -KILL -f "uv run main.py" || pkill -KILL -f "python.*main.py"
+    fi
+
     rm -f "$PID_FILE"
-    notify-send -t 500 -h "string:transient:1" "STT Typer" "Stopped"
+    # Note: Notification is handled by main.py upon exit, but we can add one here for certainty
 else
+    # Language mode detection from flag file
     FLAG_FILE="/tmp/stt_typer_bengali.flag"
     if [ -f "$FLAG_FILE" ]; then
         MODE="bengali"
-        BENGALI_MODE=1
+        export BENGALI_MODE=1
     else
         MODE="english"
-        BENGALI_MODE=0
+        export BENGALI_MODE=0
     fi
     
     cd "$SCRIPT_DIR"
-    nohup env BENGALI_MODE=$BENGALI_MODE uv run main.py > /tmp/stt_typer.log 2>&1 &
+    # Run in background
+    nohup uv run main.py > "$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
-    notify-send -t 500 -h "string:transient:1" "STT Typer" "Started ($MODE mode)"
+    # Notification is handled by main.py upon start
 fi
