@@ -51,7 +51,32 @@ if ! command -v uv &>/dev/null; then
     source $HOME/.cargo/env
 fi
 
-uv sync
+# Detect GPU
+echo -e "${BLUE}Detecting GPU...${NC}"
+HAS_GPU=false
+if command -v lspci &>/dev/null; then
+    if lspci | grep -i "nvidia\|vga.*nvidia" &>/dev/null; then
+        echo -e "${GREEN}NVIDIA GPU detected!${NC}"
+        HAS_GPU=true
+    else
+        echo -e "${YELLOW}No NVIDIA GPU detected, using CPU-only PyTorch${NC}"
+    fi
+else
+    echo -e "${YELLOW}Could not detect GPU, using CPU-only PyTorch${NC}"
+fi
+
+# Install with appropriate PyTorch variant
+if [ "$HAS_GPU" = true ]; then
+    echo "Installing PyTorch with CUDA support..."
+    uv sync
+else
+    echo "Installing CPU-only PyTorch (smaller download)..."
+    # Create venv and install everything except torch from PyPI
+    uv venv
+    uv pip install python-dotenv pyaudio openai-whisper 'numpy<2.0.0' evdev
+    # Then install torch from CPU-only index
+    uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+fi
 
 # 4. Configure microphone
 echo -e "${BLUE}Setting up microphone...${NC}"
