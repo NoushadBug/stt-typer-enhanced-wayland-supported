@@ -659,6 +659,72 @@ def type_text_wayland(text):
     return False
 
 
+def build_enhanced_prompt(bengali_mode: bool = False) -> str:
+    """Build enhanced transcription prompt with formatting rules.
+
+    Args:
+        bengali_mode: If True, format for Bengali output; otherwise English
+
+    Returns:
+        Enhanced prompt string with formatting instructions
+    """
+    # Formatting rules that apply to both modes
+    formatting_rules = """
+FORMATTING RULES - Apply these to ALL transcriptions:
+
+1. PUNCTUATION & CAPITALIZATION:
+   - Add appropriate periods, commas, question marks at sentence endings
+   - Capitalize the first letter of sentences and proper nouns
+   - Use quotation marks for spoken quotes
+
+2. GRAMMAR:
+   - Fix common grammatical errors (subject-verb agreement, tense consistency)
+   - Ensure proper sentence structure
+   - Remove excessive filler words but keep natural speech patterns
+
+3. LISTS:
+   - When the speaker lists multiple items, format as a numbered list
+   - Example: "I need to do three things check email write code and test"
+     becomes: "I need to do three things:
+     1. Check email
+     2. Write code
+     3. Test it"
+
+4. VERBAL CORRECTIONS:
+   - Handle self-corrections like "no sorry", "wait actually", "I mean"
+   - Only keep the final corrected version
+   - Example: "Call John, no sorry, call Jane" becomes "Call Jane."
+
+5. PROGRAMMING TERMINOLOGY:
+   - Properly capitalize technical terms: API, JSON, HTTP, REST, SQL, XML, etc.
+   - Recognize and format code-related terms correctly
+   - Keep variable/function names as spoken (with proper capitalization)
+
+Apply these rules intelligently to produce clean, professional output.
+"""
+
+    if bengali_mode:
+        language_instruction = """
+LANGUAGE: Bengali (বাংলা)
+
+Generate a transcript of the speech following the formatting rules above.
+Output ONLY in grammatically correct Bengali.
+If you hear any language other than Bengali, translate it to Bengali.
+Do not include any explanatory text, notes, or labels - only the transcript itself.
+"""
+    else:
+        language_instruction = """
+LANGUAGE: English
+
+Generate a transcript of the speech following the formatting rules above.
+Output ONLY in grammatically correct English.
+If you hear any language other than English, translate it to English.
+Do not include any explanatory text, notes, or labels - only the transcript itself.
+"""
+
+    return formatting_rules + "\n" + language_instruction
+
+
 def transcribe_audio():
     """Send audio file to Google Gemini for transcription with API key + model rotation."""
     if not os.path.exists(AUDIO_FILE):
