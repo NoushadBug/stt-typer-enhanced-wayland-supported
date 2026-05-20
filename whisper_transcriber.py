@@ -1,5 +1,6 @@
 import logging
-from faster_whisper import WhisperModel
+import whisper
+import torch
 from dataclasses import dataclass
 from typing import Optional
 
@@ -9,25 +10,28 @@ logger = logging.getLogger(__name__)
 class TranscriptionResult:
     text: str
     language: str
-    confidence: float
+    confidence: Optional[float] = None
 
 class ModelManager:
     def __init__(self):
         self.model = None
         self.current_model_size = None
+        self.device = None
 
-    def load_model(self, model_size, device="auto", compute_type="int8"):
-        if self.model and self.current_model_size == model_size:
+    def load_model(self, model_size, device="cpu"):
+        if self.model and self.current_model_size == model_size and self.device == device:
             return self.model
 
-        logger.info(f"Loading Whisper model: {model_size} ({device}, {compute_type})")
-        self.model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        logger.info(f"Loading official Whisper model: {model_size} on {device}")
+        self.model = whisper.load_model(model_size, device=device)
         self.current_model_size = model_size
+        self.device = device
         return self.model
 
     def unload_model(self):
         self.model = None
-        # torch.cuda.empty_cache() removed to avoid torch dependency if not needed
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         logger.info("Model unloaded")
 
 class WhisperTranscriber:
@@ -36,31 +40,39 @@ class WhisperTranscriber:
 
     def transcribe_with_fallback(self, audio_path, language=None, translate=False):
         try:
-            return self._do_transcribe(audio_path, self.model_manager.current_model_size, language, translate)
+            return self._do_transcribe(audio_path, language, translate)
         except Exception as e:
+            logger.error(f"Transcription error: {e}")
             if "out of memory" in str(e).lower() and self.model_manager.current_model_size != "tiny":
                 logger.warning("OOM detected, falling back to tiny model")
-                self.model_manager.load_model("tiny")
-                return self._do_transcribe(audio_path, "tiny", language, translate)
+                self.model_manager.load_model("tiny", device=self.model_manager.device)
+                return self._do_transcribe(audio_path, language, translate)
             raise
 
-    def _do_transcribe(self, audio_path, model_size, language, translate):
+    def _do_transcribe(self, audio_path, language, translate):
         model = self.model_manager.model
         if not model:
             raise RuntimeError("Model not loaded")
 
         task = "translate" if translate else "transcribe"
 
-        segments, info = model.transcribe(
+        logger.info(f"Starting transcription task='{task}', language='{language}'")
+
+        # official whisper.transcribe
+        result = model.transcribe(
             audio_path,
             language=language,
             task=task,
-            beam_size=5
+            fp16=(self.model_manager.device == "cuda")
         )
 
-        text = "".join(segment.text for segment in segments).strip()
+        text = result.get("text", "").strip()
+        detected_language = result.get("language", "unknown")
+
+        # Confidence isn't directly returned in the same way as faster-whisper info
+        # but we can get average logprob from segments if needed.
+
         return TranscriptionResult(
             text=text,
-            language=info.language,
-            confidence=info.language_probability
+            language=detected_language
         )
