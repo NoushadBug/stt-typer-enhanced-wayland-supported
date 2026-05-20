@@ -695,9 +695,12 @@ FORMATTING RULES - Apply these to ALL transcriptions:
    - Each list item starts on a new line, never on the same line as the number or previous item
 
 4. VERBAL CORRECTIONS:
-   - Handle self-corrections like "no sorry", "wait actually", "I mean"
-   - Only keep the final corrected version
-   - Example: "Call John, no sorry, call Jane" becomes "Call Jane."
+   - CRITICAL: Handle self-corrections by REMOVING the incorrect part and keeping ONLY the final corrected version
+   - Remove phrases like: "no sorry", "wait actually", "I mean", "no no", "actually", "correction"
+   - Example: "Call John, no sorry, call Jane" becomes ONLY "Call Jane."
+   - Example: "I made coffee. No, actually, I made tea" becomes ONLY "I made tea."
+   - Example: "It will cost ten dollars. Wait, actually, it will cost fifteen" becomes ONLY "It will cost fifteen dollars."
+   - When you hear correction phrases, DELETE everything before them and keep only what comes after
 
 5. PROGRAMMING TERMINOLOGY:
    - Properly capitalize technical terms: API, JSON, HTTP, REST, SQL, XML, etc.
