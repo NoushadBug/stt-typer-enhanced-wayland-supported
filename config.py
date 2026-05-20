@@ -1,7 +1,6 @@
 import os
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -11,18 +10,12 @@ class WhisperModelSize(Enum):
     BASE = "base"
     SMALL = "small"
     MEDIUM = "medium"
-    LARGE = "large-v3"
-
-class ComputeType(Enum):
-    FLOAT16 = "float16"
-    INT8 = "int8"
-    FLOAT32 = "float32"
+    LARGE = "large"
 
 @dataclass
 class Settings:
     whisper_model: WhisperModelSize = WhisperModelSize(os.getenv("WHISPER_MODEL", "small"))
-    whisper_device: str = os.getenv("WHISPER_DEVICE", "auto")
-    compute_type: ComputeType = ComputeType(os.getenv("WHISPER_COMPUTE_TYPE", "int8"))
+    whisper_device: str = os.getenv("WHISPER_DEVICE", "cpu")
 
     bengali_mode: bool = os.getenv("BENGALI_MODE", "0") == "1"
 
@@ -40,17 +33,7 @@ class Settings:
         return "bn" if self.bengali_mode else None
 
     def should_translate(self):
-        # In English mode, we translate everything to English.
-        # In Bengali mode, we output in Bengali (if we use translate=True with target=bn,
-        # but faster-whisper translate is always to English).
-        # Prompt says: Bengali mode: Output in Bengali, translate other languages to Bengali.
-        # English mode: Translate everything to English.
-
-        # NOTE: Whisper's native 'translate' task translates to English.
-        # To get Bengali from other languages, we might need a different approach or
-        # just rely on Whisper's transcription if the source is Bengali.
-        # If BENGALI_MODE=1, we probably want task="transcribe" with language="bn".
-        # If BENGALI_MODE=0, we want task="translate" (to English).
+        # Official whisper 'translate' task translates to English.
         return not self.bengali_mode
 
 def get_settings():

@@ -33,11 +33,11 @@ echo -e "${BLUE}Installing system dependencies...${NC}"
 if [[ "$OS" == "linux" ]]; then
     if command -v apt-get &>/dev/null; then
         sudo apt-get update
-        sudo apt-get install -y python3-dev portaudio19-dev libnotify-bin libcanberra-gtk3-module wtype xclip libcanberra-gtk-module wl-clipboard
+        sudo apt-get install -y python3-dev portaudio19-dev libnotify-bin libcanberra-gtk3-module wtype xclip libcanberra-gtk-module wl-clipboard ffmpeg
     elif command -v dnf &>/dev/null; then
-        sudo dnf install -y python3-devel portaudio-devel libnotify libcanberra-gtk3 wtype xclip wl-clipboard
+        sudo dnf install -y python3-devel portaudio-devel libnotify libcanberra-gtk3 wtype xclip wl-clipboard ffmpeg
     elif command -v pacman &>/dev/null; then
-        sudo pacman -S --noconfirm python portaudio libnotify libcanberra wtype xclip wl-clipboard
+        sudo pacman -S --noconfirm python portaudio libnotify libcanberra wtype xclip wl-clipboard ffmpeg
     else
         echo -e "${YELLOW}Warning: Unknown package manager. Please ensure portaudio, libnotify, and libcanberra are installed.${NC}"
     fi
@@ -61,7 +61,7 @@ fi
 
 # 5. Download Whisper models
 echo -e "${BLUE}Downloading Whisper models (first time only)...${NC}"
-uv run python3 -c "from faster_whisper import WhisperModel; WhisperModel('tiny')"
+uv run python3 -c "import whisper; whisper.load_model('tiny')"
 
 # 6. Create desktop shortcuts / Keyboard bindings
 echo -e "${BLUE}Creating shortcuts...${NC}"
