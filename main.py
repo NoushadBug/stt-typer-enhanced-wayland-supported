@@ -768,12 +768,10 @@ def transcribe_audio():
 
             myfile = client.files.upload(file=AUDIO_FILE)
 
-            # Set prompt based on mode
-            if BENGALI_MODE:
-                prompt = "Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct Bengali (বাংলা). If you hear any language other than Bengali, translate it to Bengali."
-                logger.info("Bengali mode enabled")
-            else:
-                prompt = "Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct english. IF YOU HEAR ANYTHING ELSE THAN ENGLISH, TRANSLATE IT TO ENGLISH."
+            # Set prompt based on mode with enhanced formatting
+            prompt = build_enhanced_prompt(BENGALI_MODE)
+            mode_str = "Bengali" if BENGALI_MODE else "English"
+            logger.info(f"{mode_str} mode with enhanced formatting enabled")
 
             response = client.models.generate_content(
                 model=current_model,
