@@ -683,12 +683,13 @@ FORMATTING RULES - Apply these to ALL transcriptions:
    - Remove excessive filler words but keep natural speech patterns
 
 3. LISTS:
-   - When the speaker lists multiple items, format as a numbered list
+   - When the speaker lists multiple items, format as a numbered list with each item on a NEW LINE
    - Example: "I need to do three things check email write code and test"
      becomes: "I need to do three things:
      1. Check email
      2. Write code
      3. Test it"
+   - CRITICAL: Each list item MUST be on its own line with proper line breaks
 
 4. VERBAL CORRECTIONS:
    - Handle self-corrections like "no sorry", "wait actually", "I mean"
