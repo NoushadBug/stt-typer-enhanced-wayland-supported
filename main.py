@@ -1,3 +1,4 @@
+import argparse
 import logging
 import os
 import random
@@ -14,6 +15,25 @@ from google import genai
 from google.genai import types
 
 load_dotenv()
+
+# Parse CLI arguments
+parser = argparse.ArgumentParser(description="STT Typer - Speech to Text with Auto-typing")
+parser.add_argument(
+    "--no-type",
+    action="store_true",
+    help="Disable automatic typing (paste-only mode)",
+)
+parser.add_argument(
+    "--paste-only",
+    action="store_true",
+    help="Alias for --no-type (paste-only mode)",
+)
+parser.add_argument(
+    "--type",
+    action="store_true",
+    help="Enable automatic typing",
+)
+args = parser.parse_args()
 
 # Configure logger before any class that uses it
 logging.basicConfig(level=logging.INFO)
@@ -379,6 +399,15 @@ AUDIO_FILE = "/tmp/stt_recording.wav"
 # Bengali mode flag
 BENGALI_MODE = os.getenv("BENGALI_MODE", "0") == "1"
 
+# Auto typing enabled flag (can be overridden by CLI arg or env var)
+# CLI args take precedence over env var
+if args.type:
+    AUTO_TYPE_ENABLED = True
+elif args.no_type or args.paste_only:
+    AUTO_TYPE_ENABLED = False
+else:
+    AUTO_TYPE_ENABLED = os.getenv("AUTO_TYPE_ENABLED", "1") == "1"
+
 # Global variables for recording control
 recording = False
 record_thread = None
@@ -600,6 +629,12 @@ def type_text_wayland(text):
         subprocess.CalledProcessError,
     ):
         logger.warning("Could not copy to clipboard")
+
+    # If auto-typing is disabled, just copy to clipboard and notify
+    if not AUTO_TYPE_ENABLED:
+        logger.info("Auto-typing disabled - text copied to clipboard")
+        feedback("done", "Text in clipboard (paste-only mode)")
+        return True
 
     # Check if text contains non-ASCII characters (like Bengali)
     is_non_ascii = any(ord(c) > 127 for c in text)
