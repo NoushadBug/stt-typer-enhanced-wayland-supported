@@ -831,6 +831,13 @@ def transcribe_audio():
                 # Strip any trailing whitespace/newlines that might cause Enter to be pressed
                 clean_text = response.text.strip()
 
+                # Save to cache file for later retrieval
+                cache_dir = os.path.expanduser(os.environ.get("XDG_CACHE_HOME", "~/.cache"))
+                cache_file = os.path.join(cache_dir, "stt-typer", "last-output.txt")
+                os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+                with open(cache_file, "w", encoding="utf-8") as f:
+                    f.write(clean_text)
+
                 logger.info(
                     f"Transcription successful with '{current_model}', text length: {len(clean_text)} characters"
                 )
