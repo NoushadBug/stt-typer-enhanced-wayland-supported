@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# stt-typer - Command dispatcher for STT Typer
+
+STT_TYPER_DIR="/home/noushadbug/stt-typer"
+
+case "$1" in
+  get-last-output|last|output)
+    exec "$STT_TYPER_DIR/get-last-output.sh"
+    ;;
+  toggle|start|stop)
+    exec "$STT_TYPER_DIR/toggle_stt.sh"
+    ;;
+  *)
+    echo "Usage: stt-typer <command>"
+    echo ""
+    echo "Commands:"
+    echo "  get-last-output  Copy last transcription to clipboard"
+    echo "  toggle           Start/stop speech-to-text"
+    echo "  start            Start speech-to-text"
+    echo "  stop             Stop speech-to-text"
+    exit 1
+    ;;
+esac
