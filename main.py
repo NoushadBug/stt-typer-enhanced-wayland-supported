@@ -44,15 +44,16 @@ class ModelManager:
     """Manages Gemini models with rotation for STT transcription."""
 
     # Models that support audio input, ordered by preference
-    # Gemini 2.5 series (Stable) - best for production
-    # Gemini 3 series (Preview) - latest capabilities but may have rate limits
+    # Gemini 3.x series (Stable) - latest capabilities
+    # Gemini 3 preview & 2.5 series (Stable) - fallbacks
     MODELS = [
-        "gemini-2.5-flash",  # Stable, balanced price-performance
-        "gemini-3.1-flash-lite-preview",  # Preview, most intelligent"
+        "gemini-3.7-flash",  # Stable, newest and most capable Flash
+        "gemini-3.6-flash",  # Stable, balanced speed/multimodal
         "gemini-3-flash-preview",  # Preview, latest gen
+        "gemini-3.5-flash-lite",  # Stable, fastest and cheapest of 3.5
+        "gemini-3.1-flash-lite",  # Stable, frontier-class at low cost
+        "gemini-2.5-flash",  # Stable, balanced price-performance
         "gemini-2.5-flash-lite",  # Stable, ultra-fast, cost-efficient
-        "gemini-2.5-pro",  # Stable, best accuracy
-        "gemini-3-pro-preview",  # Preview, most intelligent
     ]
 
     # Path to .env file for storing last used model

@@ -220,15 +220,17 @@ GOOGLE_API_KEY_3=your_third_api_key
 ### Custom Model List (Optional)
 
 By default, the app uses these models in order:
+- `gemini-3.7-flash` (stable, newest and most capable Flash)
+- `gemini-3.6-flash` (stable, balanced speed/multimodal)
+- `gemini-3-flash-preview` (latest gen, preview)
+- `gemini-3.5-flash-lite` (stable, fastest and cheapest of 3.5)
+- `gemini-3.1-flash-lite` (stable, low cost)
 - `gemini-2.5-flash` (stable, balanced)
-- `gemini-3-flash-preview` (latest, preview)
 - `gemini-2.5-flash-lite` (fast, cost-efficient)
-- `gemini-2.5-pro` (best accuracy)
-- `gemini-3-pro-preview` (most intelligent)
 
 To use custom models:
 ```bash
-GEMINI_MODELS=gemini-2.5-flash,gemini-2.5-pro,gemini-3-flash-preview
+GEMINI_MODELS=gemini-3.7-flash,gemini-3.6-flash,gemini-3-flash-preview
 ```
 
 ---
