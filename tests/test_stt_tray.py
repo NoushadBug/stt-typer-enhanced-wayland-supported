@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from stt_tray import state as st
 from stt_tray import platform as plat
 from stt_tray.controller import TrayController
-from stt_tray.icons import IconSet, to_argb32
+from stt_tray.icons import BADGE_TEXT_MIN_SIZE, SIZES, IconSet, to_argb32
 
 
 class StateProtocolTests(unittest.TestCase):
@@ -88,22 +88,33 @@ class StateProtocolTests(unittest.TestCase):
             proc.wait()
 
 
+def _icon_is_valid(img, size):
+    """Icon has some non-transparent pixels and the expected size."""
+    return img.size == (size, size) and img.getchannel("A").getextrema()[1] > 0
+
+
 class IconTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.icons = IconSet()
 
-    def test_all_states_rendered_for_both_languages(self):
+    def test_all_states_rendered_in_every_size(self):
         for lang in ("en", "bn"):
-            self.assertTrue(_icon_is_valid(self.icons.idle[lang]))
-            self.assertTrue(_icon_is_valid(self.icons.recording[lang]))
+            for size in SIZES:
+                self.assertTrue(_icon_is_valid(self.icons.idle[lang][size], size))
+                self.assertTrue(_icon_is_valid(self.icons.recording[lang][size], size))
+                self.assertTrue(_icon_is_valid(self.icons.error[lang][size], size))
             self.assertEqual(len(self.icons.processing[lang]), 12)
-            self.assertTrue(_icon_is_valid(self.icons.error[lang]))
+            for frame in self.icons.processing[lang]:
+                for size in SIZES:
+                    self.assertTrue(_icon_is_valid(frame[size], size))
 
     def test_spinner_frames_differ(self):
         frames = self.icons.processing["en"]
-        hashes = {f.tobytes() for f in frames}
-        self.assertEqual(len(hashes), len(frames), "spinner frames must be unique")
+        for size in SIZES:
+            hashes = {f[size].tobytes() for f in frames}
+            self.assertEqual(len(hashes), len(frames),
+                             f"spinner frames must be unique at {size}px")
 
     def test_argb32_channel_order(self):
         from PIL import Image
@@ -113,13 +124,27 @@ class IconTests(unittest.TestCase):
         self.assertEqual(argb, bytes([40, 10, 20, 30]))    # A,R,G,B
 
     def test_recording_differs_from_idle(self):
-        self.assertNotEqual(self.icons.idle["en"].tobytes(),
-                            self.icons.recording["en"].tobytes())
+        for size in SIZES:
+            self.assertNotEqual(self.icons.idle["en"][size].tobytes(),
+                                self.icons.recording["en"][size].tobytes())
 
+    def test_pixmap_set_serves_all_native_sizes(self):
+        from stt_tray.icons import pixmap_set
+        pixmaps = pixmap_set(self.icons.idle["en"])
+        self.assertEqual([p[0] for p in pixmaps], list(SIZES))
+        for w, h, argb in pixmaps:
+            self.assertEqual(w, h)
+            self.assertEqual(len(argb), w * h * 4)  # ARGB32
 
-def _icon_is_valid(img):
-    """Icon has some non-transparent pixels and the expected size."""
-    return img.size == (48, 48) and img.getchannel("A").getextrema()[1] > 0
+    def test_small_sizes_use_color_chip_without_text(self):
+        # Below BADGE_TEXT_MIN_SIZE the badge must still exist (colored
+        # pixels in the badge corner) even though it carries no text.
+        size = min(SIZES)
+        img = self.icons.idle["bn"][size]
+        corner = img.getpixel((int(size * 0.9), int(size * 0.85)))
+        self.assertGreater(corner[3], 0, "badge chip missing at small size")
+        if size < BADGE_TEXT_MIN_SIZE:
+            self.assertNotEqual(size, 48)
 
 
 class PlatformTests(unittest.TestCase):
@@ -246,11 +271,34 @@ class ControllerTests(unittest.TestCase):
         menu = self.controller.build_menu()
         labels = [i.get("label", "") for i in menu]
         self.assertIn("Stop Recording", labels)
-        lang_item = next(i for i in menu if i.get("label") == "Language")
-        bengali = next(c for c in lang_item["children"] if "Bengali" in c["label"])
-        english = next(c for c in lang_item["children"] if c["label"] == "English")
-        self.assertEqual(bengali["toggle-state"], 1)
-        self.assertEqual(english["toggle-state"], 0)
+        self.assertIn("Language - Bangla", labels)
+        # flat menu: no item carries a submenu anymore
+        self.assertFalse(any(i.get("children") for i in menu))
+
+    def test_menu_labels_flip_with_language_and_auto_type(self):
+        from stt_tray.controller import BENGALI_FLAG_FILE
+        had_flag = os.path.exists(BENGALI_FLAG_FILE)
+        try:
+            if os.path.exists(BENGALI_FLAG_FILE):
+                os.unlink(BENGALI_FLAG_FILE)      # known state: English
+
+            st.write_state(st.STATE_IDLE, language="en", pid=self.dummy.pid)
+            self.controller.observe()
+            labels = [i.get("label", "") for i in self.controller.build_menu()]
+            self.assertIn("Language - EN", labels)
+
+            self.controller.action_toggle_language()  # idle: flips the flag file
+            labels = [i.get("label", "") for i in self.controller.build_menu()]
+            self.assertIn("Language - Bangla", labels)
+
+            on_off = next(l for l in labels if l.startswith("Auto Typing"))
+            self.assertIn(on_off, ("Auto Typing - On", "Auto Typing - Off"))
+        finally:
+            # leave the user's real language preference as it was
+            if had_flag and not os.path.exists(BENGALI_FLAG_FILE):
+                open(BENGALI_FLAG_FILE, "w").close()
+            elif not had_flag and os.path.exists(BENGALI_FLAG_FILE):
+                os.unlink(BENGALI_FLAG_FILE)
 
     def test_menu_model_idle_shows_start(self):
         self.controller.observe()

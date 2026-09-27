@@ -25,7 +25,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from . import state as st
-from .icons import IconSet, to_argb32
+from .icons import IconSet, pixmap_set
 
 logger = logging.getLogger(__name__)
 
@@ -201,21 +201,31 @@ class TrayController:
                         snap.state, snap.language, snap.running)
 
         animate = snap.state == st.STATE_PROCESSING
+        icon_changed = changed
         if animate:
             self._frame = (self._frame + 1) % len(self.icons.processing[snap.language])
-            changed = True
+            icon_changed = True
 
-        if changed and self.on_view_change:
+        if icon_changed and self.on_view_change:
             self.on_view_change(snap)
+        if changed and self.on_menu_change is not None:
+            # Keep an open menu's labels fresh (Start/Stop, Language, Auto
+            # Typing); update_menu itself stays silent when nothing changed.
+            try:
+                self.on_menu_change()
+            except Exception:
+                logger.exception("menu refresh failed")
+        if icon_changed:
             self._last_sig = sig
 
         return ANIM_INTERVAL if animate else POLL_INTERVAL
 
     @staticmethod
     def _signature(snap: Optional[Snapshot]):
+        """Everything the icon and the menu labels depend on."""
         if snap is None:
             return None
-        return (snap.state, snap.language)
+        return (snap.state, snap.language, snap.auto_type)
 
     def refresh_menu(self) -> bool:
         """Rebuild the menu model; True when something visible changed.
@@ -233,20 +243,20 @@ class TrayController:
     # -------------------------------------------------------------- icon
 
     def pixmap_for(self, snap: Snapshot):
-        """Return the (w, h, argb_bytes) pixmap representing ``snap``."""
+        """The SNI ``a(iiay)`` pixmap list (all native sizes) for ``snap``."""
         icons = self.icons
         if snap.state == st.STATE_RECORDING:
-            img = icons.recording[snap.language]
+            art = icons.recording[snap.language]
         elif snap.state == st.STATE_PROCESSING:
-            img = icons.processing[snap.language][self._frame]
+            art = icons.processing[snap.language][self._frame]
         elif snap.state == st.STATE_ERROR:
-            img = icons.error[snap.language]
+            art = icons.error[snap.language]
         else:
-            img = icons.idle[snap.language]
-        return to_argb32(img)
+            art = icons.idle[snap.language]
+        return pixmap_set(art)
 
     def attention_pixmap(self):
-        return to_argb32(self.icons.error["en"])
+        return pixmap_set(self.icons.error["en"])
 
     def tooltip_for(self, snap: Snapshot) -> str:
         label = _STATE_LABELS.get(snap.state, snap.state)
@@ -257,8 +267,14 @@ class TrayController:
     # -------------------------------------------------------------- menu
 
     def build_menu(self) -> List[Dict[str, Any]]:
-        """Build the DBusMenu item list reflecting the current snapshot."""
+        """Build the DBusMenu item list reflecting the current snapshot.
+
+        Flat, toggle-style items: each control shows its current value in
+        its label ("Language - Bangla", "Auto Typing - On") and flips it on
+        click - no submenus, so every host renders it identically.
+        """
         snap = self.snapshot
+        lang_word = "Bangla" if snap.language == "bn" else "EN"
         items: List[Dict[str, Any]] = [
             {
                 "id": 1,
@@ -274,39 +290,22 @@ class TrayController:
             },
             {
                 "id": 4,
-                "label": "Language",
-                "children": [
-                    {
-                        "id": 5,
-                        "label": "English",
-                        "toggle-type": "radio",
-                        "toggle-state": int(snap.language == "en"),
-                        "on_activate": lambda: self.action_set_language("en"),
-                    },
-                    {
-                        "id": 6,
-                        "label": "বাংলা (Bengali)",
-                        "toggle-type": "radio",
-                        "toggle-state": int(snap.language == "bn"),
-                        "on_activate": lambda: self.action_set_language("bn"),
-                    },
-                ],
+                "label": f"Language - {lang_word}",
+                "on_activate": self.action_toggle_language,
             },
             {
-                "id": 7,
-                "label": "Auto-typing",
-                "toggle-type": "checkmark",
-                "toggle-state": int(snap.auto_type),
+                "id": 5,
+                "label": f"Auto Typing - {'On' if snap.auto_type else 'Off'}",
                 "on_activate": self.action_toggle_auto_type,
             },
-            {"id": 8, "type": "separator"},
+            {"id": 6, "type": "separator"},
             {
-                "id": 9,
+                "id": 7,
                 "label": "Copy Last Output",
                 "on_activate": self.action_copy_last_output,
             },
             {
-                "id": 10,
+                "id": 8,
                 "label": "Quit Tray",
                 "on_activate": self.action_quit,
             },
@@ -343,31 +342,39 @@ class TrayController:
             logger.exception("failed to launch %s", script)
             return None
 
+    def _after_action(self):
+        """Re-observe and re-serve the menu so labels flip immediately."""
+        self.observe()
+        self.refresh_menu()
+
     def action_toggle_run(self):
         logger.info("menu: toggle run (was running=%s)", self.snapshot.running)
         self._run_script(TOGGLE_SCRIPT)
+        self._after_action()
 
-    def action_set_language(self, lang: str):
-        if lang == self.snapshot.language:
-            return
-        logger.info("menu: set language %s (running=%s)", lang, self.snapshot.running)
+    def action_toggle_language(self):
+        """Flip between English and Bengali (the Language menu item)."""
+        new_lang = "bn" if self.snapshot.language == "en" else "en"
+        logger.info("menu: toggle language -> %s (running=%s)",
+                    new_lang, self.snapshot.running)
         if self.snapshot.running:
             # Restart the session in the other language, exactly like the
             # keyboard shortcut does (toggle_stt_lang.sh flips + restarts).
             self._run_script(TOGGLE_LANG_SCRIPT)
         else:
             try:
-                if lang == "bn":
+                if new_lang == "bn":
                     open(BENGALI_FLAG_FILE, "w").close()
                 else:
                     os.unlink(BENGALI_FLAG_FILE)
             except OSError:
                 logger.exception("could not update language flag file")
-        self.observe()
+        self._after_action()
 
     def action_toggle_auto_type(self):
         logger.info("menu: toggle auto-type")
         self._run_script(TOGGLE_TYPE_SCRIPT)
+        self._after_action()
 
     def action_copy_last_output(self):
         logger.info("menu: copy last output")

@@ -1,18 +1,24 @@
 """Pillow-rendered tray icons.
 
 All artwork is generated once at startup and cached in memory - the running
-tray never re-renders, it only swaps cached ARGB pixmaps over D-Bus (about
-2 KiB per update).
+tray never re-renders, it only swaps cached ARGB pixmaps over D-Bus.
 
-Icon design, 48x48 with transparency:
+Icons are provided in several native sizes (``SIZES``) in every pixmap
+array because tray hosts render at their own panel size; serving the
+exact size avoids blurry downscaling (a 48px-only icon displayed at
+14-20px loses the thin strokes).  Strokes are relatively bolder on the
+smaller sizes so the glyph stays readable, and the language badge shows
+text on sizes >= 24px while smaller sizes use a solid color chip.
+
+Icon design (square, transparent background):
 
     * microphone glyph, colored by state:
         idle  -> neutral slate gray
         recording -> signal red
         processing -> dimmed mic + rotating blue spinner ring (12 frames)
-        error -> red mic (shown as the SNI attention icon)
-    * language badge baked into the bottom-right corner (guaranteed to be
-      visible on every tray host, unlike SNI overlay icons):
+        error -> dimmed mic + red "!" chip (shown as the attention icon)
+    * language badge in the bottom-right corner (guaranteed visible on
+      every tray host, unlike SNI overlay icons):
         "EN" on a blue chip / "বা" on a green chip
       falls back to "BN"/"EN" in a Latin font when no Bengali font exists.
 
@@ -27,7 +33,11 @@ from typing import Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
-SIZE = 48
+#: Rendered sizes, small to large.  Hosts pick the closest match.
+SIZES = (16, 24, 32, 48)
+#: Smallest size at which the language badge shows text (a solid color
+#: chip is used below this - text would be illegible).
+BADGE_TEXT_MIN_SIZE = 24
 
 # State colors.
 C_IDLE = (142, 149, 158, 255)        # slate gray, readable on light & dark panels
@@ -71,26 +81,33 @@ def _load_font(candidates: Tuple[str, ...], size: int) -> Optional[ImageFont.Fre
     return None
 
 
-def _draw_mic(img: Image.Image, color) -> None:
+def _stroke(size: int) -> int:
+    """Stroke width that stays visible after the host scales the icon."""
+    return max(2, round(size * 3 / 48))
+
+
+def _draw_mic(img: Image.Image, color, size: int) -> None:
     """Draw the microphone glyph onto ``img`` via an alpha-composited layer.
 
-    ``color`` may carry alpha (used for the dimmed mic under the spinner);
-    compositing keeps overlapping strokes (stem/base/cradle) correct.
+    ``color`` may carry alpha (used for the dimmed mic under the spinner).
     """
-    layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    sw = _stroke(size)
+    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    cx = SIZE / 2
-    w, h = 14, 20                       # capsule size
-    x0, y0 = int(cx - w / 2), 8
+    unit = size / 48
+    cx = size / 2
+    w, h = 14 * unit, 20 * unit          # capsule size
+    x0, y0 = cx - w / 2, 8 * unit
     # 1. capsule (microphone head)
-    draw.rounded_rectangle((x0, y0, x0 + w, y0 + h), radius=w // 2, fill=color)
-    # 2. cradle arc (U shape, open at the bottom); circle centered on the capsule
+    draw.rounded_rectangle((x0, y0, x0 + w, y0 + h), radius=w / 2, fill=color)
+    # 2. cradle arc (U shape, open at the bottom)
     cy = y0 + h / 2
-    r = 14
-    draw.arc((cx - r, cy - r, cx + r, cy + r), start=20, end=160, fill=color, width=3)
+    r = 14 * unit
+    draw.arc((cx - r, cy - r, cx + r, cy + r), start=20, end=160, fill=color, width=sw)
     # 3. stem + base
-    draw.line((cx, cy + r + 1, cx, cy + r + 6), fill=color, width=3)
-    draw.line((cx - 7, cy + r + 8, cx + 7, cy + r + 8), fill=color, width=3)
+    draw.line((cx, cy + r + unit, cx, cy + r + 6 * unit), fill=color, width=sw)
+    draw.line((cx - 7 * unit, cy + r + 8 * unit,
+               cx + 7 * unit, cy + r + 8 * unit), fill=color, width=sw)
     img.alpha_composite(layer)
 
 
@@ -103,83 +120,121 @@ def _badge_text(lang: str, font_bengali: Optional[ImageFont.FreeTypeFont],
     return "EN", font_latin
 
 
-def _draw_badge(img: Image.Image, lang: str,
+def _draw_badge(img: Image.Image, lang: str, size: int,
                 font_bengali: Optional[ImageFont.FreeTypeFont],
                 font_latin: Optional[ImageFont.FreeTypeFont]):
     """Bake the language badge into the bottom-right corner of ``img``."""
-    text, font = _badge_text(lang, font_bengali, font_latin)
-    _draw_chip(img, text, font, C_BADGE_BN if lang == "bn" else C_BADGE_EN)
-
-
-def _draw_chip(img: Image.Image, text: str, font, fill):
-    """Draw a rounded corner chip with centered ``text`` (used for badges)."""
-    if font is None:
-        try:
-            font = ImageFont.load_default(size=11)
-        except TypeError:  # Pillow < 10 has no sized default font
-            font = ImageFont.load_default()
-
-    chip = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    fill = C_BADGE_BN if lang == "bn" else C_BADGE_EN
+    chip = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(chip)
-    box = (26, 33, 46, 46)
-    d.rounded_rectangle(box, radius=6, fill=fill, outline=C_BADGE_OUTLINE, width=1)
+    unit = size / 48
+    box = (26 * unit, 33 * unit, 46 * unit, 46 * unit)
+    d.rounded_rectangle(box, radius=6 * unit, fill=fill,
+                        outline=C_BADGE_OUTLINE, width=max(1, _stroke(size) - 1))
 
-    bbox = d.textbbox((0, 0), text, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    tx = box[0] + ((box[2] - box[0]) - tw) / 2 - bbox[0]
-    ty = box[1] + ((box[3] - box[1]) - th) / 2 - bbox[1]
-    d.text((tx, ty), text, font=font, fill=C_BADGE_TEXT)
+    if size >= BADGE_TEXT_MIN_SIZE:
+        text, font = _badge_text(lang, font_bengali, font_latin)
+        if font is None:
+            try:
+                font = ImageFont.load_default(size=max(7, round(size * 12 / 48)))
+            except TypeError:  # Pillow < 10 has no sized default font
+                font = ImageFont.load_default()
+        bbox = d.textbbox((0, 0), text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        tx = box[0] + ((box[2] - box[0]) - tw) / 2 - bbox[0]
+        ty = box[1] + ((box[3] - box[1]) - th) / 2 - bbox[1]
+        d.text((tx, ty), text, font=font, fill=C_BADGE_TEXT)
     img.alpha_composite(chip)
 
 
-def _spinner_frame(index: int) -> Image.Image:
+def _draw_attention_chip(img: Image.Image, size: int, font_latin):
+    """Red chip with a white "!" for the error/attention icon."""
+    chip = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(chip)
+    unit = size / 48
+    box = (26 * unit, 33 * unit, 46 * unit, 46 * unit)
+    d.rounded_rectangle(box, radius=6 * unit, fill=C_ERROR,
+                        outline=C_BADGE_OUTLINE, width=max(1, _stroke(size) - 1))
+    font = None
+    if size >= BADGE_TEXT_MIN_SIZE:
+        if font_latin is not None:
+            font = font_latin
+        else:
+            try:
+                font = ImageFont.load_default(size=max(8, round(size * 14 / 48)))
+            except TypeError:
+                font = ImageFont.load_default()
+    if font is not None:
+        bbox = d.textbbox((0, 0), "!", font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        tx = box[0] + ((box[2] - box[0]) - tw) / 2 - bbox[0]
+        ty = box[1] + ((box[3] - box[1]) - th) / 2 - bbox[1]
+        d.text((tx, ty), "!", font=font, fill=C_BADGE_TEXT)
+    img.alpha_composite(chip)
+
+
+def _spinner_frame(index: int, size: int) -> Image.Image:
     """One frame of the processing spinner ring over a dimmed mic."""
-    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    _draw_mic(img, C_DIM)
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    _draw_mic(img, C_DIM, size)
     d = ImageDraw.Draw(img)
+    pad = round(size * 3 / 48)
     start = (360 // SPINNER_FRAMES) * index
-    d.arc((3, 3, SIZE - 3, SIZE - 3), start=start, end=start + SPINNER_SWEEP,
-          fill=C_PROCESSING, width=4)
+    d.arc((pad, pad, size - pad, size - pad), start=start, end=start + SPINNER_SWEEP,
+          fill=C_PROCESSING, width=_stroke(size) + 1)
     return img
 
 
 class IconSet:
-    """Pre-rendered images for every (state, language) combination.
+    """Pre-rendered artwork for every (state, language) combination.
 
-    Values are PIL RGBA images; use :func:`to_argb32` when handing them to
-    the SNI backend.
+    ``idle``, ``recording`` and ``error`` map language -> {size: PIL image};
+    ``processing`` maps language -> list of frame dicts.  Use
+    :meth:`pixmap_set` to get the SNI ``a(iiay)`` body for an artwork dict.
     """
 
     def __init__(self):
-        font_bn = _load_font(_BENGALI_FONTS, 13)
-        font_latin = _load_font(_LATIN_FONTS, 12)
-        font_attention = font_latin or _load_font(_LATIN_FONTS, 14)
+        fonts = {}
+        for size in SIZES:
+            fonts[size] = (
+                _load_font(_BENGALI_FONTS, max(7, round(size * 13 / 48))),
+                _load_font(_LATIN_FONTS, max(7, round(size * 12 / 48))),
+            )
 
-        def finished(base: Image.Image, lang: str) -> Image.Image:
-            _draw_badge(base, lang, font_bn, font_latin)
-            return base
-
-        def state_img(color) -> Image.Image:
-            img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-            _draw_mic(img, color)
+        def state_art(color, lang, size):
+            img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            _draw_mic(img, color, size)
+            _draw_badge(img, lang, size, *fonts[size])
             return img
 
-        self.idle: Dict[str, Image.Image] = {
-            lang: finished(state_img(C_IDLE), lang) for lang in ("en", "bn")
+        def error_art(lang, size):
+            img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            _draw_mic(img, C_DIM, size)
+            _draw_attention_chip(img, size, fonts[size][1])
+            return img
+
+        self.idle: Dict[str, Dict[int, Image.Image]] = {
+            lang: {s: state_art(C_IDLE, lang, s) for s in SIZES} for lang in ("en", "bn")
         }
-        self.recording: Dict[str, Image.Image] = {
-            lang: finished(state_img(C_RECORDING), lang) for lang in ("en", "bn")
+        self.recording: Dict[str, Dict[int, Image.Image]] = {
+            lang: {s: state_art(C_RECORDING, lang, s) for s in SIZES} for lang in ("en", "bn")
         }
-        self.processing: Dict[str, List[Image.Image]] = {
-            lang: [finished(_spinner_frame(i), lang) for i in range(SPINNER_FRAMES)]
+        self.processing: Dict[str, List[Dict[int, Image.Image]]] = {
+            lang: [
+                {s: self._finish_spinner(_spinner_frame(i, s), lang, s, fonts[s])
+                 for s in SIZES}
+                for i in range(SPINNER_FRAMES)
+            ]
             for lang in ("en", "bn")
         }
-        # Attention/error icon: dim mic + red "!" chip - clearly distinct
-        # from the solid-red recording mic, and language-independent (the
-        # error state is transient).
-        error_base = state_img(C_DIM)
-        _draw_chip(error_base, "!", font_attention, C_ERROR)
-        self.error: Dict[str, Image.Image] = {lang: error_base for lang in ("en", "bn")}
+        self.error: Dict[str, Dict[int, Image.Image]] = {
+            lang: {s: error_art(lang, s) for s in SIZES} for lang in ("en", "bn")
+        }
+
+    @staticmethod
+    def _finish_spinner(img: Image.Image, lang: str, size: int, fonts) -> Image.Image:
+        _draw_badge(img, lang, size, *fonts)
+        return img
 
 
 def to_argb32(img: Image.Image) -> Tuple[int, int, bytes]:
@@ -196,3 +251,11 @@ def to_argb32(img: Image.Image) -> Tuple[int, int, bytes]:
     argb[2::4] = rgba[1::4]  # G
     argb[3::4] = rgba[2::4]  # B
     return img.width, img.height, bytes(argb)
+
+
+def pixmap_set(art: Dict[int, Image.Image]) -> List[List]:
+    """All sizes of one artwork as the SNI ``a(iiay)`` body.
+
+    dbus-next requires STRUCT values as lists and BYTE arrays as bytes.
+    """
+    return [list(to_argb32(art[size])) for size in SIZES]

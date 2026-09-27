@@ -55,8 +55,9 @@ class StatusNotifierItem(ServiceInterface):
 
         self._title = "STT Typer"
         self._status = STATUS_ACTIVE
-        # (w, h, ARGB32 bytes) served as ``a(iiay)``; dbus-next wants
-        # STRUCT as list and BYTE arrays as bytes.
+        # Icon artwork served as ``a(iiay)`` - one struct per native size
+        # so hosts pick a crisp match instead of downscaling.  dbus-next
+        # wants STRUCT as list and BYTE arrays as bytes.
         self._pixmap: list = [[1, 1, b"\x00\x00\x00\x00"]]
         self._attention_pixmap: list = [[1, 1, b"\x00\x00\x00\x00"]]
         self._tooltip_title = "STT Typer"
@@ -64,9 +65,9 @@ class StatusNotifierItem(ServiceInterface):
 
     # ------------------------------------------------------------ updates
 
-    def set_icon(self, pixmap: tuple):
-        """Set the main icon pixmap ``(w, h, argb_bytes)`` and notify hosts."""
-        self._pixmap = [list(pixmap)]
+    def set_icon(self, pixmaps: list):
+        """Set the main icon (list of ``(w, h, argb_bytes)``) and notify hosts."""
+        self._pixmap = [list(p) for p in pixmaps]
         try:
             self.NewIcon()
         except Exception:
@@ -76,8 +77,8 @@ class StatusNotifierItem(ServiceInterface):
         except Exception:
             logger.debug("PropertiesChanged emission before bus export", exc_info=True)
 
-    def set_attention_icon(self, pixmap: tuple):
-        self._attention_pixmap = [list(pixmap)]
+    def set_attention_icon(self, pixmaps: list):
+        self._attention_pixmap = [list(p) for p in pixmaps]
         try:
             self.NewAttentionIcon()
             self.emit_properties_changed({"AttentionIconPixmap": self._attention_pixmap})

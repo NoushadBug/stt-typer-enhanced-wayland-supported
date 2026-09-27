@@ -93,8 +93,7 @@ async def run_sni_backend() -> int:
     item = sni.StatusNotifierItem(
         menu,
         on_activate=controller.action_toggle_run,
-        on_secondary_activate=lambda: controller.action_set_language(
-            "bn" if controller.snapshot.language == "en" else "en"),
+        on_secondary_activate=controller.action_toggle_language,
     )
     item.set_attention_icon(controller.attention_pixmap())
 

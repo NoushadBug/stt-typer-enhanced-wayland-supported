@@ -348,17 +348,22 @@ D-Bus, no Qt/GTK) that watches the STT process — the hotkeys and
 notifications work exactly as before, with or without the tray.
 
 ```
-┌──────────────────────────┐
-│ ● Recording - বাংলা (Bengali)│   ← live status row (disabled)
-│ ──────────────────────── │
-│ Stop Recording           │   ← or "Start Recording" when idle
-│ Language            ▸    │   ← English / বাংলা (radio)
-│ Auto-typing         ✓    │   ← takes effect next session
-│ ──────────────────────── │
-│ Copy Last Output         │
-│ Quit Tray                │
-└──────────────────────────┘
+┌───────────────────────────────┐
+│ ● Recording - বাংলা (Bengali)  │  ← live status row (disabled)
+│ ───────────────────────────── │
+│ Stop Recording                │  ← toggles with "Start Recording"
+│ Language - Bangla             │  ← toggles with "Language - EN"
+│ Auto Typing - On              │  ← toggles with "Auto Typing - Off"
+│ ───────────────────────────── │
+│ Copy Last Output              │
+│ Quit Tray                     │
+└───────────────────────────────┘
 ```
+
+Every control is a flat toggle: the label shows the current value and
+flips when clicked (start/stop takes effect immediately; the language
+switch restarts a running session in the other language; auto-typing
+applies from the next session).
 
 ### What the icon shows
 
@@ -368,6 +373,14 @@ notifications work exactly as before, with or without the tray.
 | Recording | Red microphone + badge | Tooltip shows language + typing mode |
 | Transcribing | Dimmed mic + **animated spinner** | Badge stays visible |
 | Error | Red "!" attention chip | Tray highlights until ~2.5 s after failure |
+
+Icons are served in native sizes (16/24/32/48 px, with bolder strokes on
+the small sizes) so hosts render them crisp at their panel size. If the
+icon looks too small on GNOME/Zorin, adjust the extension's display size:
+
+```bash
+gsettings set org.gnome.shell.extensions.zorin-appindicator icon-size 20
+```
 
 Left-click toggles start/stop; middle-click switches language.
 
