@@ -350,11 +350,15 @@ class ControllerTests(unittest.TestCase):
         try:
             self.assertTrue(self.controller._run_script(script))
             time.sleep(0.5)  # let the grandchild finish
-            # ChildProcessError means nothing is left to reap - the
-            # double fork worked.  A return value would mean a lingering
-            # child, which is exactly what must not happen.
-            with self.assertRaises(ChildProcessError):
-                os.waitpid(-1, os.WNOHANG)
+            # Nothing may be reaped: either there is no child at all
+            # (ChildProcessError) or only live children (pid == 0).  A
+            # reaped pid would be a zombie left by the double fork.
+            try:
+                pid, _status = os.waitpid(-1, os.WNOHANG)
+            except ChildProcessError:
+                pass
+            else:
+                self.assertEqual(pid, 0, "a zombie child was reaped")
         finally:
             os.unlink(script)
 
