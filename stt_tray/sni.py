@@ -248,28 +248,99 @@ async def connect_bus(retries: int = 10, delay: float = 1.0) -> Optional[Message
     return None
 
 
+def _instance_seed() -> int:
+    """Instance counter seed, inherited across daemon refreshes.
+
+    ``STT_TRAY_INSTANCE`` is bumped on every registration and survives the
+    self-restart (``os.execv`` keeps the environment), so each incarnation
+    of the tray registers under a *fresh* bus name.  Re-using the previous
+    name after a restart races with the host tearing down the old entry -
+    the watcher then silently drops the re-registration and the icon never
+    returns to the panel.
+    """
+    try:
+        return int(os.environ.get("STT_TRAY_INSTANCE", "0"))
+    except ValueError:
+        return 0
+
+
+_item_counter = _instance_seed()
+
+
+def _sni_name(counter: int) -> str:
+    return f"org.kde.StatusNotifierItem-{os.getpid()}-{counter}"
+
+
 async def register_item(bus: MessageBus, item: StatusNotifierItem) -> Optional[str]:
     """Export the item and register it with the StatusNotifierWatcher.
 
-    Returns the well-known bus name on success (also usable to re-register
-    after watcher restarts), or ``None`` on failure.
+    Registration is verified against the watcher's
+    ``RegisteredStatusNotifierItems`` list and retried under a fresh bus
+    name, because hosts can silently swallow same-name re-registrations
+    (e.g. right after our self-restart).  Returns the registered bus name,
+    or ``None`` on failure.
     """
     global _item_counter
-    _item_counter += 1
     bus.export(SNI_PATH, item)
     bus.export(MENU_PATH, item._menu)
 
-    name = f"org.kde.StatusNotifierItem-{os.getpid()}-{_item_counter}"
-    reply = await bus.request_name(name, NameFlag.REPLACE_EXISTING)
-    if reply == RequestNameReply.EXISTS:
-        logger.error("SNI bus name already taken: %s", name)
-        return None
+    for attempt in range(1, 4):
+        _item_counter += 1
+        os.environ["STT_TRAY_INSTANCE"] = str(_item_counter)
+        name = _sni_name(_item_counter)
 
-    ok = await _call_watcher_register(bus, name)
-    if ok:
-        logger.info("registered tray icon as %s", name)
-        return name
+        reply = await bus.request_name(name, NameFlag.REPLACE_EXISTING)
+        if reply not in (RequestNameReply.PRIMARY_OWNER, RequestNameReply.ALREADY_OWNER):
+            logger.error("could not own SNI bus name %s: %s", name, reply)
+            continue
+        if not await _call_watcher_register(bus, name):
+            continue
+        if await _listed_by_watcher(bus, name):
+            logger.info("registered tray icon as %s", name)
+            return name
+
+        logger.warning("watcher did not list %s (attempt %d/3), retrying "
+                       "with a fresh name", name, attempt)
+        await _release_name(bus, name)
+        await asyncio.sleep(0.2)
+
     return None
+
+
+async def _listed_by_watcher(bus: MessageBus, name: str) -> bool:
+    """True when the watcher's registered-items list contains ``name``."""
+    try:
+        reply = await bus.call(
+            Message(destination=WATCHER_NAME,
+                    path="/StatusNotifierWatcher",
+                    interface="org.freedesktop.DBus.Properties",
+                    member="Get",
+                    signature="ss",
+                    body=["org.kde.StatusNotifierWatcher",
+                          "RegisteredStatusNotifierItems"])
+        )
+        if reply is None or reply.error_name or not reply.body:
+            return False
+        variant = reply.body[0]
+        items = variant.value if hasattr(variant, "value") else variant
+        return name in items
+    except Exception:
+        logger.debug("could not read watcher item list", exc_info=True)
+        return False
+
+
+async def _release_name(bus: MessageBus, name: str) -> None:
+    try:
+        await bus.call(
+            Message(destination="org.freedesktop.DBus",
+                    path="/org/freedesktop/DBus",
+                    interface="org.freedesktop.DBus",
+                    member="ReleaseName",
+                    signature="s",
+                    body=[name])
+        )
+    except Exception:
+        logger.debug("ReleaseName failed for %s", name, exc_info=True)
 
 
 async def _call_watcher_register(bus: MessageBus, our_name: str) -> bool:
@@ -291,11 +362,12 @@ async def _call_watcher_register(bus: MessageBus, our_name: str) -> bool:
         return False
 
 
-def watch_watcher_restart(bus: MessageBus, our_name: str):
-    """Re-register with the watcher whenever it comes back (shell restarts).
+async def watch_watcher_restart(bus: MessageBus, item: StatusNotifierItem,
+                                our_name: str):
+    """Re-register the item whenever the watcher comes back (shell restarts).
 
-    Uses a match rule on NameOwnerChanged for the watcher's well-known name;
-    costs nothing while the watcher is alive.
+    Needs an explicit D-Bus match rule: without AddMatch the bus never
+    delivers NameOwnerChanged to us.
     """
     def on_message(msg: Message):
         if (msg.message_type == MessageType.SIGNAL
@@ -306,7 +378,28 @@ def watch_watcher_restart(bus: MessageBus, our_name: str):
             logger.info("watcher reappeared, re-registering %s", our_name)
 
             async def reregister():
-                await _call_watcher_register(bus, our_name)
+                # The watcher is brand new, so re-registering the existing
+                # name is safe; fall back to a fresh registration if the
+                # host still will not list us.
+                if await _call_watcher_register(bus, our_name) and \
+                        await _listed_by_watcher(bus, our_name):
+                    return
+                await register_item(bus, item)
             asyncio.get_running_loop().create_task(reregister())
 
+    try:
+        await bus.call(
+            Message(destination="org.freedesktop.DBus",
+                    path="/org/freedesktop/DBus",
+                    interface="org.freedesktop.DBus",
+                    member="AddMatch",
+                    signature="s",
+                    body=["type='signal',sender='org.freedesktop.DBus',"
+                          "interface='org.freedesktop.DBus',"
+                          "member='NameOwnerChanged',"
+                          f"arg0='{WATCHER_NAME}'"])
+        )
+    except Exception:
+        logger.debug("AddMatch failed", exc_info=True)
+        return
     bus.add_message_handler(on_message)

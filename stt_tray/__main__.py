@@ -162,7 +162,7 @@ async def run_sni_backend() -> int:
     if not registered_name:
         bus.disconnect()
         return 1
-    sni.watch_watcher_restart(bus, registered_name)
+    await sni.watch_watcher_restart(bus, item, registered_name)
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
