@@ -4,18 +4,13 @@ Usage::
 
     uv run --extra tray python -m stt_tray [--diagnose] [--verbose]
 
-Backend selection strategy (compositor-aware):
-
-1. **StatusNotifierItem over D-Bus (primary)** - used whenever a
-   StatusNotifierWatcher host is registered (GNOME with the AppIndicator
-   extension, KDE Plasma, XFCE, waybar, ...).  Works identically on X11
-   and Wayland because the tray is served by the desktop shell, not by
-   the display server.
-2. **pystray/XEmbed (fallback)** - only for X11 sessions with *no* SNI
-   host (stalonetray/trayer/tint2 setups); needs the optional
-   ``tray-x11`` extras.
-3. **Headless** - no tray available; prints an actionable hint and exits
-   (the STT hotkeys and notifications keep working without the tray).
+The tray speaks the freedesktop ``StatusNotifierItem`` (SNI/AppIndicator)
+D-Bus protocol, which is served by the desktop shell rather than the
+display server - so the same code works identically on Wayland (GNOME with
+the AppIndicator extension, KDE, waybar, ...) and X11 (KDE, XFCE, MATE
+with appindicator support, ...).  When no StatusNotifierWatcher is
+available the daemon prints an actionable hint and exits; the STT hotkeys
+and notifications keep working either way.
 """
 
 from __future__ import annotations
@@ -32,7 +27,7 @@ from . import __version__, sni
 from .controller import TrayController, run_watch_loop
 from .dbusmenu import DBusMenuService
 from .icons import IconSet
-from .platform import DesktopInfo, detect_environment, sni_host_hint
+from .platform import detect_environment, sni_host_hint
 
 # Dump all thread stacks on SIGUSR1; invaluable when a long-lived daemon
 # ever hangs (kill -USR1 <pid> prints stacks to stderr).
@@ -68,10 +63,9 @@ async def probe_sni_host() -> bool:
 
 
 async def run_sni_backend() -> int:
-    """Run the primary StatusNotifierItem backend. Returns an exit code."""
+    """Run the tray icon. Returns a process exit code."""
     from dbus_next import NameFlag, RequestNameReply
 
-    icons = IconSet()
     env = detect_environment()
     logger.info("environment: %s", env.summary())
 
@@ -94,7 +88,7 @@ async def run_sni_backend() -> int:
             stop_event.set()
 
     menu = DBusMenuService()
-    controller = TrayController(icons, env=env, quit_cb=request_stop)
+    controller = TrayController(IconSet(), quit_cb=request_stop)
 
     item = sni.StatusNotifierItem(
         menu,
@@ -143,25 +137,6 @@ async def run_sni_backend() -> int:
     return 0
 
 
-def run_pystray_fallback(env: DesktopInfo) -> int:
-    """X11-only XEmbed fallback via pystray (optional dependency)."""
-    from . import pystray_backend
-
-    if not pystray_backend.available():
-        print(
-            "hint: install the optional X11 fallback with "
-            "`uv sync --extra tray --extra tray-x11`",
-            file=sys.stderr,
-        )
-        return 1
-
-    logger.info("falling back to the pystray/XEmbed backend")
-    icons = IconSet()
-    controller = TrayController(icons, env=env)
-    pystray_backend.run(controller, on_quit=lambda: logger.info("tray stopped"))
-    return 0
-
-
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="stt-tray", description="System tray icon for STT Typer"
@@ -184,28 +159,22 @@ def main(argv=None) -> int:
         print(f"stt_tray {__version__}")
         print(f"environment: {env.summary()}")
         print(f"status notifier host detected: {has_host}")
-        print("primary backend: StatusNotifierItem over D-Bus (X11 and Wayland)")
-        if env.is_x11:
-            from . import pystray_backend
-            print(f"x11 fallback available: {pystray_backend.available()}")
+        print("backend: StatusNotifierItem over D-Bus (works on X11 and Wayland)")
         if not has_host:
             print(f"hint: {sni_host_hint(env)}")
         return 0
 
-    if asyncio.run(probe_sni_host()):
-        try:
-            return asyncio.run(run_sni_backend())
-        except KeyboardInterrupt:
-            return 0
+    if not asyncio.run(probe_sni_host()):
+        hint = sni_host_hint(env)
+        logger.warning("no StatusNotifierWatcher on the bus")
+        print(f"warning: no system-tray host detected.\n{hint}", file=sys.stderr)
+        notify_hint(hint)
+        return 1
 
-    # No SNI host on this session.
-    hint = sni_host_hint(env)
-    logger.warning("no StatusNotifierWatcher on the bus")
-    print(f"warning: no system-tray host detected.\n{hint}", file=sys.stderr)
-    if env.is_x11:
-        return run_pystray_fallback(env)
-    notify_hint(hint)
-    return 1
+    try:
+        return asyncio.run(run_sni_backend())
+    except KeyboardInterrupt:
+        return 0
 
 
 if __name__ == "__main__":

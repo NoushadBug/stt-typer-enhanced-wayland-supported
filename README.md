@@ -392,8 +392,6 @@ server — that is why the same implementation works on **Wayland and X11**:
 - **KDE Plasma** — works out of the box
 - **XFCE / MATE / LXQt (recent)** — work with their status-notifier plugins
 - **Sway / Hyprland + waybar** — enable waybar's `tray` module
-- **Legacy X11-only trays** (stalonetray/trayer/tint2) — optional XEmbed
-  fallback: `uv sync --extra tray --extra tray-x11`
 
 Run `./stt-tray --diagnose` to see exactly what is detected on your system.
 
@@ -413,7 +411,7 @@ main.py ──writes──▶ state file ──polled (300 ms)──▶ stt_tray
   existing toggle scripts for its menu actions so tray and hotkeys always
   behave identically.
 - Source: [`stt_tray/`](stt_tray/) package — `state`, `platform`, `icons`,
-  `dbusmenu`, `sni`, `controller`, optional `pystray_backend`.
+  `dbusmenu`, `sni`, `controller`.
 - Unit tests: `uv run --extra tray python -m unittest discover -s tests`
 
 ---

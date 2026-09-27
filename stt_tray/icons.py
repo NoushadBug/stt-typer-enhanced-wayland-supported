@@ -71,18 +71,14 @@ def _load_font(candidates: Tuple[str, ...], size: int) -> Optional[ImageFont.Fre
     return None
 
 
-def _draw_mic(draw: ImageDraw.ImageDraw, color, alpha_image: Optional[Image.Image] = None):
-    """Draw the microphone glyph, or composite it at reduced opacity.
+def _draw_mic(img: Image.Image, color) -> None:
+    """Draw the microphone glyph onto ``img`` via an alpha-composited layer.
 
-    ``alpha_image`` is used for the dimmed mic under the spinner ring; when
-    given, ``draw``/``color`` still define the glyph's own color.
+    ``color`` may carry alpha (used for the dimmed mic under the spinner);
+    compositing keeps overlapping strokes (stem/base/cradle) correct.
     """
-    if alpha_image is not None:
-        layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-        _draw_mic(ImageDraw.Draw(layer), color)
-        alpha_image.alpha_composite(layer)
-        return
-
+    layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
     cx = SIZE / 2
     w, h = 14, 20                       # capsule size
     x0, y0 = int(cx - w / 2), 8
@@ -95,6 +91,7 @@ def _draw_mic(draw: ImageDraw.ImageDraw, color, alpha_image: Optional[Image.Imag
     # 3. stem + base
     draw.line((cx, cy + r + 1, cx, cy + r + 6), fill=color, width=3)
     draw.line((cx - 7, cy + r + 8, cx + 7, cy + r + 8), fill=color, width=3)
+    img.alpha_composite(layer)
 
 
 def _badge_text(lang: str, font_bengali: Optional[ImageFont.FreeTypeFont],
@@ -138,7 +135,7 @@ def _draw_chip(img: Image.Image, text: str, font, fill):
 def _spinner_frame(index: int) -> Image.Image:
     """One frame of the processing spinner ring over a dimmed mic."""
     img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    _draw_mic(None, C_DIM, alpha_image=img)
+    _draw_mic(img, C_DIM)
     d = ImageDraw.Draw(img)
     start = (360 // SPINNER_FRAMES) * index
     d.arc((3, 3, SIZE - 3, SIZE - 3), start=start, end=start + SPINNER_SWEEP,
@@ -164,7 +161,7 @@ class IconSet:
 
         def state_img(color) -> Image.Image:
             img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-            _draw_mic(ImageDraw.Draw(img), color)
+            _draw_mic(img, color)
             return img
 
         self.idle: Dict[str, Image.Image] = {
@@ -183,16 +180,6 @@ class IconSet:
         error_base = state_img(C_DIM)
         _draw_chip(error_base, "!", font_attention, C_ERROR)
         self.error: Dict[str, Image.Image] = {lang: error_base for lang in ("en", "bn")}
-
-    def save_debug_pngs(self, directory: str):
-        """Dump all icons as PNGs (used by tests and visual inspection)."""
-        os.makedirs(directory, exist_ok=True)
-        for lang in ("en", "bn"):
-            self.idle[lang].save(os.path.join(directory, f"idle_{lang}.png"))
-            self.recording[lang].save(os.path.join(directory, f"recording_{lang}.png"))
-            self.error[lang].save(os.path.join(directory, f"error_{lang}.png"))
-            for i, frame in enumerate(self.processing[lang][:4]):
-                frame.save(os.path.join(directory, f"processing_{lang}_{i}.png"))
 
 
 def to_argb32(img: Image.Image) -> Tuple[int, int, bytes]:

@@ -105,14 +105,6 @@ def read_state() -> Optional[Dict[str, Any]]:
     return None
 
 
-def state_mtime() -> float:
-    """Return the state file's mtime (0.0 when absent) - cheap change check."""
-    try:
-        return os.path.getmtime(state_file_path())
-    except OSError:
-        return 0.0
-
-
 def is_pid_alive(pid: Optional[int]) -> bool:
     """O(1) liveness check without forking a process."""
     if not pid or pid <= 0:

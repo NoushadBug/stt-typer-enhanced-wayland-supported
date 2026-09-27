@@ -418,13 +418,7 @@ setup_system_tray() {
     cd "$INSTALL_DIR"
     chmod +x stt-tray
 
-    # Core tray deps (dbus-next + Pillow); legacy X11-only trays need the
-    # tray-x11 extras as well.
-    if [[ "$SESSION_TYPE" == "x11" ]]; then
-        uv sync --extra tray --extra tray-x11
-    else
-        uv sync --extra tray
-    fi
+    uv sync --extra tray
 
     # Autostart at login
     local autostart_dir="$HOME/.config/autostart"

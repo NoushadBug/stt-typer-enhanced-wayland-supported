@@ -22,14 +22,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Awaitable, Callable, Optional
+from typing import Callable, Optional
 
 from dbus_next import BusType, Message, MessageType, NameFlag
 from dbus_next.aio import MessageBus
 from dbus_next.service import ServiceInterface, dbus_property, method, signal
 from dbus_next import PropertyAccess, RequestNameReply
 
-from . import __version__
 from .dbusmenu import DBusMenuService
 
 logger = logging.getLogger(__name__)

@@ -15,8 +15,7 @@ Modules:
     platform   - display-server / compositor / tray-host detection
     icons      - Pillow-rendered status icons and spinner frames
     dbusmenu   - ``com.canonical.dbusmenu`` service for the context menu
-    sni        - ``org.kde.StatusNotifierItem`` service (primary backend)
-    pystray_backend - legacy XEmbed fallback for X11-only trays (optional)
+    sni        - ``org.kde.StatusNotifierItem`` service (tray icon)
     controller - state watcher, menu model and user actions
 """
 

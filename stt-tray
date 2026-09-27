@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # stt-tray - launcher for the STT Typer system tray daemon
 #
-# Runs the tray icon in the project's uv environment.  The daemon is
-# single-instance (a second launch exits quietly), survives compositor
-# restarts, and stops the tray only - never the STT hotkeys.
+# Runs the tray icon in the project's virtual environment.  Prefers the
+# venv interpreter directly (no lingering `uv` supervisor process for a
+# login-time daemon); falls back to `uv run` when the tray extras are not
+# installed yet.  The daemon is single-instance (a second launch exits
+# quietly) and only manages the tray - never the STT hotkeys.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+PY="$SCRIPT_DIR/.venv/bin/python"
+if [ -x "$PY" ] && "$PY" -c "import dbus_next, PIL" >/dev/null 2>&1; then
+    exec "$PY" -m stt_tray "$@"
+fi
 exec uv run --extra tray python -m stt_tray "$@"

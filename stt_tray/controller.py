@@ -26,7 +26,6 @@ from typing import Any, Callable, Dict, List, Optional
 
 from . import state as st
 from .icons import IconSet, to_argb32
-from .platform import DesktopInfo
 
 logger = logging.getLogger(__name__)
 
@@ -58,15 +57,14 @@ _LANG_KEYS = ("en", "bn")
 class Snapshot:
     """One coherent observation of everything the tray displays."""
 
-    __slots__ = ("state", "language", "auto_type", "running", "detail")
+    __slots__ = ("state", "language", "auto_type", "running")
 
     def __init__(self, state: str = st.STATE_IDLE, language: str = "en",
-                 auto_type: bool = True, running: bool = False, detail: str = ""):
+                 auto_type: bool = True, running: bool = False):
         self.state = state
         self.language = language
         self.auto_type = auto_type
         self.running = running
-        self.detail = detail
 
     def label(self) -> str:
         base = _STATE_LABELS.get(self.state, self.state)
@@ -77,39 +75,61 @@ def _read_flag_language() -> str:
     return "bn" if os.path.exists(BENGALI_FLAG_FILE) else "en"
 
 
-def _read_env_auto_type() -> bool:
-    """Parse AUTO_TYPE_ENABLED from the project .env (read on menu build)."""
-    try:
-        with open(os.path.join(PROJECT_ROOT, ".env"), "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line.startswith("#") or "=" not in line:
-                    continue
-                key, _, value = line.partition("=")
-                if key.strip() == "AUTO_TYPE_ENABLED":
-                    return value.strip().strip('"') != "0"
-    except OSError:
-        pass
-    return True  # project default
+class _EnvAutoTypeCache:
+    """AUTO_TYPE_ENABLED from the project .env, cached by file mtime.
+
+    The controller ticks a few times per second, so the file is re-read
+    only when it actually changes (toggle_auto_type.sh rewrites it).
+    """
+
+    def __init__(self):
+        self._mtime: float = -1.0
+        self._value: bool = True  # project default
+
+    def get(self) -> bool:
+        path = os.path.join(PROJECT_ROOT, ".env")
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            self._mtime, self._value = -1.0, True
+            return True
+        if mtime != self._mtime:
+            self._mtime = mtime
+            self._value = self._parse(path)
+        return self._value
+
+    @staticmethod
+    def _parse(path: str) -> bool:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("#") or "=" not in line:
+                        continue
+                    key, _, value = line.partition("=")
+                    if key.strip() == "AUTO_TYPE_ENABLED":
+                        return value.strip().strip('"') != "0"
+        except OSError:
+            pass
+        return True
 
 
 class TrayController:
     """State watcher, menu model and user actions for the tray."""
 
-    def __init__(self, icons: IconSet, env: Optional[DesktopInfo] = None,
+    def __init__(self, icons: IconSet,
                  quit_cb: Optional[Callable[[], None]] = None):
         self.icons = icons
-        self.env = env
         self.quit_cb = quit_cb
 
         self.snapshot = Snapshot()
         self._frame = 0
         self._last_error_seen = 0.0
         self._last_fallback_scan = 0.0
-        self._last_mtime = -1.0
         self._fallback_pid: Optional[int] = None
         self._last_sig: Optional[tuple] = None
         self._spawned: List[subprocess.Popen] = []
+        self._auto_type = _EnvAutoTypeCache()
 
         # Set by the backend; called with (snapshot) whenever the icon
         # should change (state transition or animation frame advance).
@@ -123,7 +143,7 @@ class TrayController:
         snap_data = st.read_state()
         snap = Snapshot(
             language=_read_flag_language(),
-            auto_type=_read_env_auto_type(),
+            auto_type=self._auto_type.get(),
         )
 
         active = False
@@ -131,21 +151,20 @@ class TrayController:
             snap_state = snap_data.get("state", st.STATE_IDLE)
             pid = snap_data.get("pid")
             alive = st.is_pid_alive(pid)
-            snap.running = alive
             if snap_state in (st.STATE_RECORDING, st.STATE_PROCESSING, st.STATE_TYPING):
                 if alive:
                     snap.state = snap_state
+                    snap.running = True
                     active = True
                     if snap_data.get("language") in _LANG_KEYS:
                         snap.language = snap_data["language"]
-                    snap.detail = snap_data.get("detail", "")
-                else:
-                    # Stale file (SIGKILL'd process): fall through to idle.
-                    pass
+                # else: stale file (SIGKILL'd process) - fall through to idle
             elif snap_state == st.STATE_ERROR:
                 snap.state = st.STATE_ERROR
                 if snap_data.get("language") in _LANG_KEYS:
                     snap.language = snap_data["language"]
+            # An idle/error file with a still-alive pid (a session that
+            # just finished) is not "running" - only active states are.
 
         if not active and not snap_data:
             # No state file at all: maybe a pre-tray STT process runs.

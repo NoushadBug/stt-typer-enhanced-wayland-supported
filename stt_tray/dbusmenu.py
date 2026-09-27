@@ -27,10 +27,6 @@ from dbus_next import PropertyAccess, Variant
 
 logger = logging.getLogger(__name__)
 
-# Menu property names requested by hosts in GetLayout/GetGroupProperties.
-_LAYOUT_PROPS = ("type", "label", "enabled", "visible", "toggle-type",
-                 "toggle-state", "children-display", "icon-name")
-
 
 class DBusMenuService(ServiceInterface):
     """Serves a list of menu items over ``com.canonical.dbusmenu``."""

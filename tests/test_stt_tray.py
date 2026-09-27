@@ -10,11 +10,9 @@ cover the pure logic: state protocol, icon rendering, platform detection,
 controller state machine and the menu model.
 """
 
-import json
 import os
 import subprocess
 import sys
-import time
 import unittest
 from unittest import mock
 
@@ -22,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from stt_tray import state as st
 from stt_tray import platform as plat
-from stt_tray.controller import TrayController, Snapshot
+from stt_tray.controller import TrayController
 from stt_tray.icons import IconSet, to_argb32
 
 
@@ -176,6 +174,15 @@ class ControllerTests(unittest.TestCase):
 
     def test_stale_recording_dead_pid_falls_back_to_idle(self):
         st.write_state(st.STATE_RECORDING, language="bn", pid=999999)
+        snap = self.controller.observe()
+        self.assertEqual(snap.state, st.STATE_IDLE)
+        self.assertFalse(snap.running)
+
+    def test_idle_file_with_live_pid_is_not_running(self):
+        # A finished session leaves an idle file behind; until the process
+        # fully exits the pid may still be alive - that must not flip the
+        # menu back to "Stop Recording".
+        self.set_state(st.STATE_IDLE)
         snap = self.controller.observe()
         self.assertEqual(snap.state, st.STATE_IDLE)
         self.assertFalse(snap.running)

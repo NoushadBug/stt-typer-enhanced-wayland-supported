@@ -37,10 +37,14 @@ Libraries considered:
 | Option | Verdict |
 |---|---|
 | PyQt/PySide `QSystemTrayIcon` | hundreds of MB of Qt — rejected (lightweight requirement) |
-| PyGObject + Ayatana AppIndicator | needs system `gir` packages + PyGObject in the venv (not pip-installable) — rejected as primary |
-| `pystray` | solid, but its Linux backends need python-xlib (X11/XEmbed only) or PyGObject — kept as optional X11 fallback |
+| PyGObject + Ayatana AppIndicator | needs system `gir` packages + PyGObject in the venv (not pip-installable) — rejected |
+| `pystray` | solid, but its Linux backends need python-xlib (X11/XEmbed only) or PyGObject — rejected |
 | `ksni` | perfect fit on paper, but **not on PyPI** (404) — rejected |
 | **`dbus-next` + hand-rolled SNI/DBusMenu services** | pure Python, pip-installable, ~2 small protocol classes — **chosen** |
+
+(A pystray XEmbed fallback for legacy X11-only trays existed briefly during
+development and was removed again: untestable here, extra surface area, and
+every desktop that matters already serves SNI.)
 
 The SNI + DBusMenu surface we implement is small and stable:
 `Category/Id/Title/Status/IconName/IconPixmap/AttentionIconPixmap/ToolTip/Menu/ItemIsMenu`
@@ -107,11 +111,9 @@ with a Latin "BN" fallback when the font is missing.
 `XDG_SESSION_TYPE` → `WAYLAND_DISPLAY`/`DISPLAY` fallbacks; desktop from
 `XDG_CURRENT_DESKTOP` tokens (handles `zorin:GNOME`); compositor via env
 hints (`HYPRLAND_INSTANCE_SIGNATURE`, `SWAYSOCK`, ...) then a one-time
-`/proc` comm scan. Backend selection:
-
-1. SNI host present (probed on the bus) → SNI backend (both Wayland & X11).
-2. X11 without SNI host → optional pystray/XEmbed fallback (`tray-x11` extras).
-3. No host → actionable hint (`--diagnose`, notify-send) and clean exit.
+`/proc` comm scan. Backend selection: SNI host present (probed on the bus)
+→ SNI backend; otherwise print an actionable hint (`--diagnose`,
+notify-send) and exit cleanly — the STT hotkeys keep working either way.
 
 The daemon also watches `NameOwnerChanged` for the watcher and re-registers
 after shell restarts, and exposes `kill -USR1` stack dumps via
