@@ -65,10 +65,6 @@ class Snapshot:
         self.auto_type = auto_type
         self.running = running
 
-    def label(self) -> str:
-        base = _STATE_LABELS.get(self.state, self.state)
-        return f"{base} - {_LANG_LABELS.get(self.language, self.language)}"
-
 
 def _read_flag_language() -> str:
     return "bn" if os.path.exists(BENGALI_FLAG_FILE) else "en"
@@ -284,34 +280,27 @@ class TrayController:
         items: List[Dict[str, Any]] = [
             {
                 "id": 1,
-                "label": f"● {snap.label()}",
-                "enabled": False,
-                "on_activate": None,
-            },
-            {"id": 2, "type": "separator"},
-            {
-                "id": 3,
                 "label": "Stop Recording" if snap.running else "Start Recording",
                 "on_activate": self.action_toggle_run,
             },
             {
-                "id": 4,
+                "id": 2,
                 "label": f"Language - {lang_word}",
                 "on_activate": self.action_toggle_language,
             },
             {
-                "id": 5,
+                "id": 3,
                 "label": f"Auto Typing - {'On' if snap.auto_type else 'Off'}",
                 "on_activate": self.action_toggle_auto_type,
             },
-            {"id": 6, "type": "separator"},
+            {"id": 4, "type": "separator"},
             {
-                "id": 7,
+                "id": 5,
                 "label": "Copy Last Output",
                 "on_activate": self.action_copy_last_output,
             },
             {
-                "id": 8,
+                "id": 6,
                 "label": "Quit Tray",
                 "on_activate": self.action_quit,
             },

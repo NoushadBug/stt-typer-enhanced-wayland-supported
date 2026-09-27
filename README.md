@@ -351,8 +351,6 @@ notifications work exactly as before, with or without the tray.
 
 ```
 ┌───────────────────────────────┐
-│ ● Recording - বাংলা (Bengali)  │  ← live status row (disabled)
-│ ───────────────────────────── │
 │ Stop Recording                │  ← toggles with "Start Recording"
 │ Language - Bangla             │  ← toggles with "Language - EN"
 │ Auto Typing - On              │  ← toggles with "Auto Typing - Off"

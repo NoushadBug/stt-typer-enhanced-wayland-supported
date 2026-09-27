@@ -301,6 +301,9 @@ class ControllerTests(unittest.TestCase):
         self.assertIn("Language - Bangla", labels)
         # flat menu: no item carries a submenu anymore
         self.assertFalse(any(i.get("children") for i in menu))
+        # no status row and no separator at the top
+        self.assertFalse(any("Idle" in l or "Recording -" in l for l in labels))
+        self.assertNotEqual(menu[0].get("type"), "separator")
 
     def test_menu_labels_flip_with_language_and_auto_type(self):
         from stt_tray.controller import BENGALI_FLAG_FILE
