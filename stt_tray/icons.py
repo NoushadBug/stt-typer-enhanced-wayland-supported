@@ -13,8 +13,9 @@ text on sizes >= 24px while smaller sizes use a solid color chip.
 Icon design (square, transparent background):
 
     * microphone glyph, colored by state:
-        idle  -> neutral slate gray
-        recording -> signal red
+        idle  -> slate gray mic
+        recording -> WHITE mic on a pulsing red disc (heartbeat animation,
+                     the disc fades/swells in a lub-dub rhythm)
         processing -> dimmed mic + rotating blue spinner ring (12 frames)
         error -> dimmed mic + red "!" chip (shown as the attention icon)
     * language badge in the bottom-right corner (guaranteed visible on
@@ -28,6 +29,7 @@ different font packaging; the final fallback is Pillow's built-in font.
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Dict, List, Optional, Tuple
 
@@ -54,6 +56,19 @@ C_BADGE_OUTLINE = (15, 18, 22, 200)
 
 SPINNER_FRAMES = 12
 SPINNER_SWEEP = 110                  # degrees of arc per frame
+
+#: Recording "heartbeat": one lub-dub cycle per loop of frames.
+HEARTBEAT_FRAMES = 12
+#: Disc opacity/size floor between beats (it never fully vanishes so the
+#: white microphone stays legible on light panels).
+HEARTBEAT_BASE_ALPHA = 80
+
+
+def _heartbeat(t: float) -> float:
+    """Lub-dub curve in [0, 1] over one cycle, ``t`` in [0, 1)."""
+    def bump(center: float, width: float, amp: float) -> float:
+        return amp * math.exp(-((t - center) ** 2) / (2 * width ** 2))
+    return bump(0.12, 0.055, 1.0) + bump(0.34, 0.045, 0.55)
 
 _BENGALI_FONTS = (
     "/usr/share/fonts/truetype/noto/NotoSansBengaliUI-Bold.ttf",
@@ -173,6 +188,30 @@ def _draw_attention_chip(img: Image.Image, size: int, font_latin):
     img.alpha_composite(chip)
 
 
+def _heartbeat_frame(index: int, size: int) -> Image.Image:
+    """One frame of the recording state: white mic on a pulsing red disc.
+
+    The disc swells and brightens in a heartbeat rhythm, then settles
+    back to a dim floor - the "disappear and reappear" pulse.
+    """
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    beat = _heartbeat(index / HEARTBEAT_FRAMES)
+
+    # pulsing red disc behind the microphone
+    alpha = int(HEARTBEAT_BASE_ALPHA + (255 - HEARTBEAT_BASE_ALPHA) * beat)
+    radius = (0.40 + 0.05 * beat) * size
+    cx, cy = size / 2, 0.55 * size
+    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.ellipse((cx - radius, cy - radius, cx + radius, cy + radius),
+              fill=(*C_RECORDING[:3], alpha))
+    img.alpha_composite(layer)
+
+    # solid white microphone on top
+    _draw_mic(img, (255, 255, 255, 255), size)
+    return img
+
+
 def _spinner_frame(index: int, size: int) -> Image.Image:
     """One frame of the processing spinner ring over a dimmed mic."""
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -188,9 +227,10 @@ def _spinner_frame(index: int, size: int) -> Image.Image:
 class IconSet:
     """Pre-rendered artwork for every (state, language) combination.
 
-    ``idle``, ``recording`` and ``error`` map language -> {size: PIL image};
-    ``processing`` maps language -> list of frame dicts.  Use
-    :meth:`pixmap_set` to get the SNI ``a(iiay)`` body for an artwork dict.
+    ``idle`` and ``error`` map language -> {size: PIL image}; the animated
+    ``recording`` (heartbeat) and ``processing`` (spinner) states map
+    language -> list of frame dicts.  Use :meth:`pixmap_set` to get the SNI
+    ``a(iiay)`` body for one artwork dict.
     """
 
     def __init__(self):
@@ -216,12 +256,18 @@ class IconSet:
         self.idle: Dict[str, Dict[int, Image.Image]] = {
             lang: {s: state_art(C_IDLE, lang, s) for s in SIZES} for lang in ("en", "bn")
         }
-        self.recording: Dict[str, Dict[int, Image.Image]] = {
-            lang: {s: state_art(C_RECORDING, lang, s) for s in SIZES} for lang in ("en", "bn")
+        # Recording is animated: white mic over a heartbeat-pulsing red disc.
+        self.recording: Dict[str, List[Dict[int, Image.Image]]] = {
+            lang: [
+                {s: self._finish_frame(_heartbeat_frame(i, s), lang, s, fonts[s])
+                 for s in SIZES}
+                for i in range(HEARTBEAT_FRAMES)
+            ]
+            for lang in ("en", "bn")
         }
         self.processing: Dict[str, List[Dict[int, Image.Image]]] = {
             lang: [
-                {s: self._finish_spinner(_spinner_frame(i, s), lang, s, fonts[s])
+                {s: self._finish_frame(_spinner_frame(i, s), lang, s, fonts[s])
                  for s in SIZES}
                 for i in range(SPINNER_FRAMES)
             ]
@@ -232,7 +278,8 @@ class IconSet:
         }
 
     @staticmethod
-    def _finish_spinner(img: Image.Image, lang: str, size: int, fonts) -> Image.Image:
+    def _finish_frame(img: Image.Image, lang: str, size: int, fonts) -> Image.Image:
+        """Bake the language badge onto an animated frame."""
         _draw_badge(img, lang, size, *fonts)
         return img
 

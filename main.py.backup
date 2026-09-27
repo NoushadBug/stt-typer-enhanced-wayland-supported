@@ -11,6 +11,7 @@ import pyaudio
 import threading
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 load_dotenv()
 
@@ -286,6 +287,9 @@ FORMAT = pyaudio.paInt16
 CHANNELS = 1
 RATE = 16000
 AUDIO_FILE = "/tmp/stt_recording.wav"
+# Above this size the audio is sent via the Files API instead of inline
+# (inline requests must stay well under the 20 MB request limit).
+INLINE_AUDIO_LIMIT = 15 * 1024 * 1024
 
 # Global variables for recording control
 recording = False
@@ -345,6 +349,23 @@ def record_audio():
             stream.close()
         audio.terminate()
 
+def _audio_content(client):
+    """Build the audio part for generate_content, inline when possible.
+
+    Inline bytes skip the Files API upload entirely - multiple HTTP round
+    trips plus server-side file activation, by far the slowest part of
+    the pipeline for dictation-length clips.
+    """
+    try:
+        size = os.path.getsize(AUDIO_FILE)
+        if size <= INLINE_AUDIO_LIMIT:
+            with open(AUDIO_FILE, "rb") as f:
+                return types.Part.from_bytes(data=f.read(), mime_type="audio/wav")
+    except OSError:
+        pass
+    return client.files.upload(file=AUDIO_FILE)
+
+
 def transcribe_audio():
     """Send audio file to Google Gemini for transcription with API key + model rotation."""
     if not os.path.exists(AUDIO_FILE):
@@ -380,11 +401,9 @@ def transcribe_audio():
             client = genai.Client(api_key=current_key)
 
             print("Uploading audio file for transcription...")
-            myfile = client.files.upload(file=AUDIO_FILE)
-
             response = client.models.generate_content(
                 model=current_model,
-                contents=["Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct english. IF YOU HEAR ANYTHING ELSE THAN ENGLISH, TRANSLATE IT TO ENGLISH.", myfile]
+                contents=["Generate a transcript of the speech. Do not include any other text. Output only in grammatically correct english. IF YOU HEAR ANYTHING ELSE THAN ENGLISH, TRANSLATE IT TO ENGLISH.", _audio_content(client)]
             )
 
             # Mark the key and model as successful

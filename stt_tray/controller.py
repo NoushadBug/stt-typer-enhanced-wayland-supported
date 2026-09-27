@@ -199,10 +199,11 @@ class TrayController:
             logger.info("state change: %s (language=%s, running=%s)",
                         snap.state, snap.language, snap.running)
 
-        animate = snap.state == st.STATE_PROCESSING
+        animate = snap.state in (st.STATE_RECORDING, st.STATE_PROCESSING)
         icon_changed = changed
         if animate:
-            self._frame = (self._frame + 1) % len(self.icons.processing[snap.language])
+            frames = self._frames_for(snap)
+            self._frame = (self._frame + 1) % len(frames)
             icon_changed = True
 
         if icon_changed and self.on_view_change:
@@ -241,11 +242,17 @@ class TrayController:
 
     # -------------------------------------------------------------- icon
 
+    def _frames_for(self, snap: Snapshot):
+        """Animated artwork list for the snapshot's state."""
+        if snap.state == st.STATE_RECORDING:
+            return self.icons.recording[snap.language]
+        return self.icons.processing[snap.language]
+
     def pixmap_for(self, snap: Snapshot):
         """The SNI ``a(iiay)`` pixmap list (all native sizes) for ``snap``."""
         icons = self.icons
         if snap.state == st.STATE_RECORDING:
-            art = icons.recording[snap.language]
+            art = icons.recording[snap.language][self._frame % len(icons.recording[snap.language])]
         elif snap.state == st.STATE_PROCESSING:
             art = icons.processing[snap.language][self._frame]
         elif snap.state == st.STATE_ERROR:

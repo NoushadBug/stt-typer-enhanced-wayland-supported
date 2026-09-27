@@ -103,12 +103,12 @@ class IconTests(unittest.TestCase):
         for lang in ("en", "bn"):
             for size in SIZES:
                 self.assertTrue(_icon_is_valid(self.icons.idle[lang][size], size))
-                self.assertTrue(_icon_is_valid(self.icons.recording[lang][size], size))
                 self.assertTrue(_icon_is_valid(self.icons.error[lang][size], size))
-            self.assertEqual(len(self.icons.processing[lang]), 12)
-            for frame in self.icons.processing[lang]:
-                for size in SIZES:
-                    self.assertTrue(_icon_is_valid(frame[size], size))
+            for frames in (self.icons.recording[lang], self.icons.processing[lang]):
+                self.assertEqual(len(frames), 12)
+                for frame in frames:
+                    for size in SIZES:
+                        self.assertTrue(_icon_is_valid(frame[size], size))
 
     def test_spinner_frames_differ(self):
         frames = self.icons.processing["en"]
@@ -127,7 +127,28 @@ class IconTests(unittest.TestCase):
     def test_recording_differs_from_idle(self):
         for size in SIZES:
             self.assertNotEqual(self.icons.idle["en"][size].tobytes(),
-                                self.icons.recording["en"][size].tobytes())
+                                self.icons.recording["en"][0][size].tobytes())
+
+    def test_recording_heartbeat_frames_differ(self):
+        from stt_tray.icons import HEARTBEAT_FRAMES
+        frames = self.icons.recording["en"]
+        self.assertEqual(len(frames), HEARTBEAT_FRAMES)
+        for size in SIZES:
+            hashes = {f[size].tobytes() for f in frames}
+            self.assertGreater(len(hashes), 6,
+                               f"heartbeat must visibly animate at {size}px")
+
+    def test_recording_frame_has_white_mic_on_red_disc(self):
+        img = self.icons.recording["en"][1][48]   # index 1 = peak of the beat
+        # disc-only spot (left of the cradle, inside the disc radius)
+        r, g, b, a = img.getpixel((10, 28))
+        self.assertGreater(r, 150)               # red dominant
+        self.assertLess(g, 130)
+        # the microphone capsule stroke on top of the disc is white
+        wr, wg, wb, wa = img.getpixel((24, 12))
+        self.assertGreater(wr, 220)
+        self.assertGreater(wg, 220)
+        self.assertGreater(wa, 200)
 
     def test_pixmap_set_serves_all_native_sizes(self):
         from stt_tray.icons import pixmap_set
@@ -186,9 +207,14 @@ class ControllerTests(unittest.TestCase):
         self._env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.tmp})
         self._env.start()
         self.controller = TrayController(IconSet())
+        # keep tests hermetic: never detect real STT processes on this box
+        self._no_fallback = mock.patch("stt_tray.state.find_stt_pid",
+                                       return_value=None)
+        self._no_fallback.start()
         self.dummy = subprocess.Popen(["sleep", "5"])
 
     def tearDown(self):
+        self._no_fallback.stop()
         self._env.stop()
         self.dummy.kill()
         self.dummy.wait()

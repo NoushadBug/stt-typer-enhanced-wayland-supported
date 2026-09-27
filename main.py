@@ -12,6 +12,7 @@ import pyaudio
 import threading
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 load_dotenv()
 
@@ -434,6 +435,9 @@ FORMAT = pyaudio.paInt16
 CHANNELS = 1
 RATE = 16000
 AUDIO_FILE = "/tmp/stt_recording.wav"
+# Above this size the audio is sent via the Files API instead of inline
+# (inline requests must stay well under the 20 MB request limit).
+INLINE_AUDIO_LIMIT = 15 * 1024 * 1024
 
 # Bengali mode flag
 BENGALI_MODE = os.getenv("BENGALI_MODE", "0") == "1"
@@ -806,6 +810,26 @@ Do not include any explanatory text, notes, or labels - only the transcript itse
     return formatting_rules + "\n" + language_instruction
 
 
+def _audio_content(client):
+    """Build the audio part for generate_content, inline when possible.
+
+    Inline bytes skip the Files API upload entirely - multiple HTTP round
+    trips plus server-side file activation, by far the slowest part of
+    the pipeline for dictation-length clips.  Oversized recordings fall
+    back to the Files API.
+    """
+    try:
+        size = os.path.getsize(AUDIO_FILE)
+        if size <= INLINE_AUDIO_LIMIT:
+            logger.info(f"Sending audio inline ({size // 1024} KiB) - skipping upload")
+            with open(AUDIO_FILE, "rb") as f:
+                return types.Part.from_bytes(data=f.read(), mime_type="audio/wav")
+    except OSError:
+        pass
+    logger.info("Audio too large for inline transport, using Files API upload")
+    return client.files.upload(file=AUDIO_FILE)
+
+
 def transcribe_audio():
     """Send audio file to Google Gemini for transcription with API key + model rotation."""
     if not os.path.exists(AUDIO_FILE):
@@ -847,8 +871,6 @@ def transcribe_audio():
         try:
             client = genai.Client(api_key=current_key)
 
-            myfile = client.files.upload(file=AUDIO_FILE)
-
             # Set prompt based on mode with enhanced formatting
             prompt = build_enhanced_prompt(BENGALI_MODE)
             mode_str = "Bengali" if BENGALI_MODE else "English"
@@ -858,7 +880,7 @@ def transcribe_audio():
                 model=current_model,
                 contents=[
                     prompt,
-                    myfile,
+                    _audio_content(client),
                 ],
             )
 

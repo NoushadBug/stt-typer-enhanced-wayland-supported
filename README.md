@@ -83,7 +83,9 @@ chmod +x install.sh
 
 1. **Recording**: Press the shortcut key to start recording
 2. **Stop**: Press again to stop recording (Ctrl+C if running directly)
-3. **Transcription**: Audio is sent to Google Gemini API
+3. **Transcription**: Audio is sent to Google Gemini API — inline in the
+   request (no upload step) for recordings up to 15 MB, which keeps the
+   stop-press-to-text latency low; larger files fall back to the Files API
 4. **Typing**: Transcribed text is automatically typed into your active application
 
 ---
@@ -372,7 +374,7 @@ daemon refreshes itself - it quits and restarts in-place (same pid,
 | State | Icon | Detail |
 |-------|------|--------|
 | Idle | Gray microphone + language badge | EN (blue) / বা (green) |
-| Recording | Red microphone + badge | Tooltip shows language + typing mode |
+| Recording | **White mic on a pulsing red disc (heartbeat animation)** + badge | Disc swells/dims in a lub-dub rhythm |
 | Transcribing | Dimmed mic + **animated spinner** | Badge stays visible |
 | Error | Red "!" attention chip | Tray highlights until ~2.5 s after failure |
 
