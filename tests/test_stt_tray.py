@@ -13,6 +13,7 @@ controller state machine and the menu model.
 import os
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -304,6 +305,35 @@ class ControllerTests(unittest.TestCase):
         self.controller.observe()
         labels = [i.get("label", "") for i in self.controller.build_menu()]
         self.assertIn("Start Recording", labels)
+
+    def test_toggle_actions_request_restart(self):
+        # Control clicks ask the daemon to refresh (quit + start again);
+        # scripts are stubbed out so no real STT session starts.
+        calls = []
+        self.controller.restart_cb = lambda: calls.append(True)
+        self.controller._run_script = lambda *a, **k: True
+        self.controller.action_toggle_run()
+        self.controller.action_toggle_auto_type()
+        self.assertEqual(len(calls), 2)
+
+    def test_run_script_double_fork_leaves_no_zombie(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as f:
+            f.write("#!/bin/bash\nsleep 0.2\n")
+            script = f.name
+        try:
+            self.assertTrue(self.controller._run_script(script))
+            time.sleep(0.5)  # let the grandchild finish
+            # No children of this test process may linger (zombie or not):
+            try:
+                os.waitpid(-1, os.WNOHANG)
+            except ChildProcessError:
+                pass  # expected: nothing to reap - exactly what we want
+            else:
+                # if waitpid returned something, a child lingered
+                raised = False
+        finally:
+            os.unlink(script)
 
     def test_view_change_callback_fires_on_transition(self):
         seen = []

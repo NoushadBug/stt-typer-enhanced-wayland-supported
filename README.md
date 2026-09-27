@@ -363,7 +363,9 @@ notifications work exactly as before, with or without the tray.
 Every control is a flat toggle: the label shows the current value and
 flips when clicked (start/stop takes effect immediately; the language
 switch restarts a running session in the other language; auto-typing
-applies from the next session).
+applies from the next session). After each control click the tray
+daemon refreshes itself - it quits and restarts in-place (same pid,
+~0.2 s) so the icon and menu are rebuilt from current state.
 
 ### What the icon shows
 

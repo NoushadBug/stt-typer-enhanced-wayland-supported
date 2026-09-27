@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import subprocess
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -118,9 +117,11 @@ class TrayController:
     """State watcher, menu model and user actions for the tray."""
 
     def __init__(self, icons: IconSet,
-                 quit_cb: Optional[Callable[[], None]] = None):
+                 quit_cb: Optional[Callable[[], None]] = None,
+                 restart_cb: Optional[Callable[[], None]] = None):
         self.icons = icons
         self.quit_cb = quit_cb
+        self.restart_cb = restart_cb
 
         self.snapshot = Snapshot()
         self._frame = 0
@@ -128,7 +129,6 @@ class TrayController:
         self._last_fallback_scan = 0.0
         self._fallback_pid: Optional[int] = None
         self._last_sig: Optional[tuple] = None
-        self._spawned: List[subprocess.Popen] = []
         self._auto_type = _EnvAutoTypeCache()
 
         # Set by the backend; called with (snapshot) whenever the icon
@@ -191,7 +191,6 @@ class TrayController:
 
     def tick(self) -> float:
         """One watch step; returns the delay until the next tick."""
-        self._reap_spawned()
         snap = self.observe()
 
         sig = self._signature(snap)
@@ -314,36 +313,57 @@ class TrayController:
 
     # ------------------------------------------------------------ actions
 
-    def _reap_spawned(self):
-        """Collect finished action subprocesses (no zombies, no blocking)."""
-        if self._spawned:
-            self._spawned = [p for p in self._spawned if p.poll() is None]
+    def _run_script(self, script: str, *args: str) -> bool:
+        """Run a toggle script detached via a double fork.
 
-    def _run_script(self, script: str, *args: str) -> Optional[subprocess.Popen]:
-        """Fire-and-forget launcher for the existing toggle scripts.
-
-        Plain ``Popen`` (not the asyncio variant) so actions work from both
-        the asyncio SNI backend and the threaded pystray fallback.  Finished
-        children are reaped in :meth:`tick`.
+        The grandchild is reparented to init, so the tray never carries
+        child processes - important because menu actions trigger a daemon
+        refresh (self re-exec): a plain ``Popen`` child would survive the
+        exec as an unreapable zombie.
         """
         if not os.path.exists(script):
             logger.warning("script not found: %s", script)
-            return None
+            return False
         try:
-            proc = subprocess.Popen(
-                ["bash", script, *args],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-            self._spawned.append(proc)
-            return proc
-        except Exception:
-            logger.exception("failed to launch %s", script)
-            return None
+            pid = os.fork()
+        except OSError:
+            logger.exception("fork failed for %s", script)
+            return False
+        if pid == 0:
+            # intermediate child: fork again, then exit
+            try:
+                if os.fork() == 0:
+                    # grandchild: new session, quiet fds, exec the script
+                    os.setsid()
+                    devnull = os.open(os.devnull, os.O_RDWR)
+                    for fd in (0, 1, 2):
+                        os.dup2(devnull, fd)
+                    if devnull > 2:
+                        os.close(devnull)
+                    os.execvp("bash", ["bash", script, *args])
+                os._exit(0)
+            except BaseException:
+                os._exit(1)
+        try:
+            os.waitpid(pid, 0)  # reap the intermediate child immediately
+        except ChildProcessError:
+            pass
+        return True
 
     def _after_action(self):
-        """Re-observe and re-serve the menu so labels flip immediately."""
+        """Refresh after a control click.
+
+        The daemon re-execs itself (``restart_cb``) so the tray icon and
+        menu are rebuilt from scratch right after every toggle - a visible
+        refresh.  Without a restart callback (tests, embedders) fall back
+        to re-observing and re-serving the menu in place.
+        """
+        if self.restart_cb is not None:
+            try:
+                self.restart_cb()
+                return
+            except Exception:
+                logger.exception("restart callback failed")
         self.observe()
         self.refresh_menu()
 

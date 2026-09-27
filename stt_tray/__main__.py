@@ -19,6 +19,7 @@ import argparse
 import asyncio
 import faulthandler
 import logging
+import os
 import signal
 import subprocess
 import sys
@@ -62,6 +63,39 @@ async def probe_sni_host() -> bool:
         bus.disconnect()
 
 
+async def _refresh_daemon(bus, on_exec_failure) -> None:
+    """Restart the tray daemon in place via ``os.execv``.
+
+    Called after menu actions so the icon and menu are rebuilt from
+    scratch - a visible refresh.  The single-instance name is released
+    and awaited first so the fresh instance can re-claim it immediately.
+    """
+    from dbus_next import Message
+
+    logger.info("refresh: restarting tray daemon")
+    try:
+        await bus.call(
+            Message(destination="org.freedesktop.DBus",
+                    path="/org/freedesktop/DBus",
+                    interface="org.freedesktop.DBus",
+                    member="ReleaseName",
+                    signature="s",
+                    body=[TRAY_APP_NAME])
+        )
+    except Exception:
+        logger.debug("ReleaseName failed", exc_info=True)
+    try:
+        bus.disconnect()
+    except Exception:
+        pass
+    await asyncio.sleep(0.1)  # let the bus flush before the image is replaced
+    try:
+        os.execv(sys.executable, [sys.executable, "-m", "stt_tray", *sys.argv[1:]])
+    except Exception:
+        logger.exception("execv failed - shutting down instead")
+        on_exec_failure()
+
+
 async def run_sni_backend() -> int:
     """Run the tray icon. Returns a process exit code."""
     from dbus_next import NameFlag, RequestNameReply
@@ -74,21 +108,37 @@ async def run_sni_backend() -> int:
         print("error: cannot connect to the D-Bus session bus", file=sys.stderr)
         return 1
 
-    # Single-instance guard: refuse to run a second tray.
-    reply = await bus.request_name(TRAY_APP_NAME, NameFlag.DO_NOT_QUEUE)
-    if reply != RequestNameReply.PRIMARY_OWNER:
+    # Single-instance guard: refuse to run a second tray.  Retried briefly
+    # because a self-refresh (execv) releases the name asynchronously.
+    primary = False
+    for _ in range(8):
+        reply = await bus.request_name(TRAY_APP_NAME, NameFlag.DO_NOT_QUEUE)
+        if reply == RequestNameReply.PRIMARY_OWNER:
+            primary = True
+            break
+        await asyncio.sleep(0.4)
+    if not primary:
         print("STT Typer tray is already running.", file=sys.stderr)
         bus.disconnect()
         return 0
 
     stop_event = asyncio.Event()
+    restarting = asyncio.Event()
 
     def request_stop():
         if not stop_event.is_set():
             stop_event.set()
 
+    def request_restart():
+        """Refresh the tray: quit and start again (self re-exec)."""
+        if restarting.is_set():
+            return
+        restarting.set()
+        asyncio.get_running_loop().create_task(_refresh_daemon(bus, request_stop))
+
     menu = DBusMenuService()
-    controller = TrayController(IconSet(), quit_cb=request_stop)
+    controller = TrayController(IconSet(), quit_cb=request_stop,
+                                restart_cb=request_restart)
 
     item = sni.StatusNotifierItem(
         menu,
