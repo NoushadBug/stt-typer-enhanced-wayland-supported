@@ -350,14 +350,11 @@ class ControllerTests(unittest.TestCase):
         try:
             self.assertTrue(self.controller._run_script(script))
             time.sleep(0.5)  # let the grandchild finish
-            # No children of this test process may linger (zombie or not):
-            try:
+            # ChildProcessError means nothing is left to reap - the
+            # double fork worked.  A return value would mean a lingering
+            # child, which is exactly what must not happen.
+            with self.assertRaises(ChildProcessError):
                 os.waitpid(-1, os.WNOHANG)
-            except ChildProcessError:
-                pass  # expected: nothing to reap - exactly what we want
-            else:
-                # if waitpid returned something, a child lingered
-                raised = False
         finally:
             os.unlink(script)
 
