@@ -432,6 +432,7 @@ Exec=$INSTALL_DIR/stt-tray
 Icon=audio-input-microphone
 Terminal=false
 X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-delay=2
 Categories=Utility;Accessibility;
 EOF
     print_success "Tray installed and added to autostart ($autostart_dir/stt-tray.desktop)"

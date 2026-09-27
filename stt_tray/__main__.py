@@ -23,6 +23,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 
 from . import __version__, sni
 from .controller import TrayController, run_watch_loop
@@ -38,6 +39,10 @@ faulthandler.register(signal.SIGUSR1, all_threads=True)
 logger = logging.getLogger("stt_tray")
 
 TRAY_APP_NAME = "org.stttyper.Tray"  # single-instance guard
+
+#: How long to wait for the session tray host at login (gnome-shell and
+#: its extensions start after autostart apps; login can be slow).
+STARTUP_WAIT_SECONDS = 90
 
 
 def notify_hint(message: str):
@@ -213,12 +218,27 @@ def main(argv=None) -> int:
             print(f"hint: {sni_host_hint(env)}")
         return 0
 
-    if not asyncio.run(probe_sni_host()):
-        hint = sni_host_hint(env)
-        logger.warning("no StatusNotifierWatcher on the bus")
-        print(f"warning: no system-tray host detected.\n{hint}", file=sys.stderr)
-        notify_hint(hint)
-        return 1
+    # At login, autostart launches us *before* gnome-shell has started
+    # its StatusNotifierWatcher - probing once and exiting (as older
+    # versions did) left the tray dead for the whole session, because the
+    # desktop never relaunches autostart apps.  Wait patiently instead.
+    deadline = time.monotonic() + STARTUP_WAIT_SECONDS
+    while True:
+        try:
+            has_host = asyncio.run(probe_sni_host())
+        except Exception:
+            has_host = False
+        if has_host:
+            break
+        if time.monotonic() >= deadline:
+            hint = sni_host_hint(env)
+            logger.warning("no StatusNotifierWatcher on the bus after %ds",
+                           STARTUP_WAIT_SECONDS)
+            print(f"warning: no system-tray host detected.\n{hint}", file=sys.stderr)
+            notify_hint(hint)
+            return 1
+        logger.info("waiting for the session tray host (desktop still starting)...")
+        time.sleep(2)
 
     try:
         return asyncio.run(run_sni_backend())
