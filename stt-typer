@@ -10,6 +10,9 @@ case "$1" in
   toggle|start|stop)
     exec "$STT_TYPER_DIR/toggle_stt.sh"
     ;;
+  tray|system-tray)
+    exec "$STT_TYPER_DIR/stt-tray" "${@:2}"
+    ;;
   *)
     echo "Usage: stt-typer <command>"
     echo ""
@@ -18,6 +21,7 @@ case "$1" in
     echo "  toggle           Start/stop speech-to-text"
     echo "  start            Start speech-to-text"
     echo "  stop             Stop speech-to-text"
+    echo "  tray             Start the system tray daemon (--diagnose to inspect)"
     exit 1
     ;;
 esac

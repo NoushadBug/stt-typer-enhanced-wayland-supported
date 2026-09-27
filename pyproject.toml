@@ -10,3 +10,13 @@ dependencies = [
     "pyaudio>=0.2.11",
     "google-genai>=1.19.0",
 ]
+
+[project.optional-dependencies]
+tray = [
+    "dbus-next>=0.2.3",
+    "Pillow>=10.0.0",
+]
+tray-x11 = [
+    "pystray>=0.19.5",
+    "python-xlib>=0.33",
+]

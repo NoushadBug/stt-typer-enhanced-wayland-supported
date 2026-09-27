@@ -39,6 +39,41 @@ args = parser.parse_args()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Optional system-tray integration: report lifecycle state to the tray
+# daemon (stt_tray). Imported lazily-failing so a missing/broken tray
+# module never affects transcription.
+try:
+    from stt_tray.state import (
+        write_state as _tray_write_state,
+        STATE_RECORDING,
+        STATE_PROCESSING,
+        STATE_ERROR,
+        STATE_IDLE,
+    )
+
+    _TRAY_INTEGRATION = True
+except Exception:  # pragma: no cover - tray extras not installed
+    _TRAY_INTEGRATION = False
+
+# Set to True by feedback("error") so the final state report keeps the
+# tray's error/attention icon visible after this process exits.
+_last_event_was_error = False
+
+
+def report_state(state, **fields):
+    """Publish lifecycle state for the tray daemon (never raises)."""
+    if not _TRAY_INTEGRATION:
+        return
+    try:
+        _tray_write_state(
+            state,
+            language="bn" if BENGALI_MODE else "en",
+            auto_type=AUTO_TYPE_ENABLED,
+            **fields,
+        )
+    except Exception:
+        pass
+
 
 class ModelManager:
     """Manages Gemini models with rotation for STT transcription."""
@@ -325,6 +360,10 @@ def feedback(event: str, message: str = ""):
         event: One of 'start', 'stop', 'done', 'error'
         message: Optional message to display in notification
     """
+    global _last_event_was_error
+    if event == "error":
+        _last_event_was_error = True
+        report_state(STATE_ERROR, detail=message[:80] if message else "")
     notifications = {
         "start": (
             "stt: 🎙️ Recording Started",
@@ -937,15 +976,21 @@ def main():
         feedback("start", "Bengali Mode - Speak in Bengali")
     else:
         feedback("start")
+    report_state(STATE_RECORDING)
 
     # Wait for user to stop recording (Ctrl+C will set recording to False)
     record_thread.join()
 
     # Transcribe the recorded audio
+    report_state(STATE_PROCESSING)
     if os.path.exists(AUDIO_FILE):
         transcribe_audio()
 
     cleanup_audio_file()
+
+    # Final state for the tray: keep the error icon visible after failures
+    # (until the next session); otherwise return to idle.
+    report_state(STATE_ERROR if _last_event_was_error else STATE_IDLE)
 
 
 if __name__ == "__main__":

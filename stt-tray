@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# stt-tray - launcher for the STT Typer system tray daemon
+#
+# Runs the tray icon in the project's uv environment.  The daemon is
+# single-instance (a second launch exits quietly), survives compositor
+# restarts, and stops the tray only - never the STT hotkeys.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+exec uv run --extra tray python -m stt_tray "$@"

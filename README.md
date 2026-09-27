@@ -58,6 +58,13 @@ chmod +x install.sh
 - **Verbal Correction Handling** - Intelligently removes self-corrections
 - **Technical Terms** - Proper capitalization of programming/API terms
 
+### System Tray
+- **Live Status Icon** - Idle (gray mic), recording (red mic), transcribing (animated spinner)
+- **Language Badge** - Blue "EN" or green "বা" baked into the icon
+- **Right-Click Menu** - Start/stop recording, switch language, toggle auto-typing, copy last output
+- **Error Attention** - Failures highlight the icon briefly via the tray's attention state
+- **Compositor-Agnostic** - StatusNotifierItem over D-Bus: identical on Wayland and X11
+
 ### Platform Support
 - **Wayland** - Full support for GNOME, KDE, Sway, Hyprland, etc.
 - **X11** - Support for Xfce, LXQt, i3, Openbox, etc.
@@ -330,6 +337,84 @@ toggle-stt      # Start/stop recording
 toggle-lang    # Toggle language
 toggle-type    # Toggle auto-typing
 ```
+
+---
+
+## System Tray
+
+An optional system tray icon shows the live STT state and lets you control
+it from the mouse. It is a separate, very lightweight daemon (pure Python
+D-Bus, no Qt/GTK) that watches the STT process — the hotkeys and
+notifications work exactly as before, with or without the tray.
+
+```
+┌──────────────────────────┐
+│ ● Recording - বাংলা (Bengali)│   ← live status row (disabled)
+│ ──────────────────────── │
+│ Stop Recording           │   ← or "Start Recording" when idle
+│ Language            ▸    │   ← English / বাংলা (radio)
+│ Auto-typing         ✓    │   ← takes effect next session
+│ ──────────────────────── │
+│ Copy Last Output         │
+│ Quit Tray                │
+└──────────────────────────┘
+```
+
+### What the icon shows
+
+| State | Icon | Detail |
+|-------|------|--------|
+| Idle | Gray microphone + language badge | EN (blue) / বা (green) |
+| Recording | Red microphone + badge | Tooltip shows language + typing mode |
+| Transcribing | Dimmed mic + **animated spinner** | Badge stays visible |
+| Error | Red "!" attention chip | Tray highlights until ~2.5 s after failure |
+
+Left-click toggles start/stop; middle-click switches language.
+
+### Setup
+
+```bash
+# during installation, answer "Y" to the tray prompt, or manually:
+uv sync --extra tray
+./stt-tray                     # run now
+./stt-tray --diagnose          # inspect environment + tray host detection
+```
+
+The installer also offers to add it to autostart (`~/.config/autostart/stt-tray.desktop`).
+
+### Requirements & compositor support
+
+The tray speaks the freedesktop **StatusNotifierItem (AppIndicator) D-Bus
+protocol**, which is served by the desktop shell rather than the display
+server — that is why the same implementation works on **Wayland and X11**:
+
+- **GNOME** — needs the [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/) extension (very common; Zorin/Ubuntu often ship it)
+- **KDE Plasma** — works out of the box
+- **XFCE / MATE / LXQt (recent)** — work with their status-notifier plugins
+- **Sway / Hyprland + waybar** — enable waybar's `tray` module
+- **Legacy X11-only trays** (stalonetray/trayer/tint2) — optional XEmbed
+  fallback: `uv sync --extra tray --extra tray-x11`
+
+Run `./stt-tray --diagnose` to see exactly what is detected on your system.
+
+### How it works (architecture)
+
+```
+main.py ──writes──▶ state file ──polled (300 ms)──▶ stt_tray daemon ──D-Bus──▶ desktop shell
+   ▲                   ($XDG_RUNTIME_DIR)              (SNI + DBusMenu)      (tray host)
+   └── reuses toggle_stt.sh / toggle_stt_lang.sh / toggle_auto_type.sh via menu actions
+```
+
+- `main.py` publishes lifecycle state (`recording`/`processing`/`idle`/`error`)
+  to a tiny JSON file; the tray watches it by `stat()` and an O(1) pid
+  liveness check (`os.kill(pid, 0)`) — no polling subprocesses.
+- The daemon is single-instance (D-Bus name guard), survives shell restarts
+  (re-registers when the StatusNotifierWatcher comes back), and reuses the
+  existing toggle scripts for its menu actions so tray and hotkeys always
+  behave identically.
+- Source: [`stt_tray/`](stt_tray/) package — `state`, `platform`, `icons`,
+  `dbusmenu`, `sni`, `controller`, optional `pystray_backend`.
+- Unit tests: `uv run --extra tray python -m unittest discover -s tests`
 
 ---
 

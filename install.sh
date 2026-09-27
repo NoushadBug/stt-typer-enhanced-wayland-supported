@@ -393,9 +393,87 @@ setup_uinput() {
 setup_toggle_script() {
     print_step "Setting up toggle script..."
     cd "$INSTALL_DIR"
-    
+
     chmod +x toggle_stt.sh
     print_success "Toggle script is ready"
+}
+
+# Optional: system tray daemon (StatusNotifierItem, works on Wayland & X11)
+setup_system_tray() {
+    print_step "Setting up system tray (optional)..."
+
+    if [[ "$OS" != "linux" ]]; then
+        print_warning "System tray is Linux-only, skipping"
+        return
+    fi
+
+    echo ""
+    read -p "Install the system tray icon (status, language badge, start/stop menu)? [Y/n]: " -n 1 -r
+    echo ""
+    if [[ $REPLY =~ ^[Nn]$ ]]; then
+        print_warning "Skipped. You can set it up later with: uv sync --extra tray && ./stt-tray"
+        return
+    fi
+
+    cd "$INSTALL_DIR"
+    chmod +x stt-tray
+
+    # Core tray deps (dbus-next + Pillow); legacy X11-only trays need the
+    # tray-x11 extras as well.
+    if [[ "$SESSION_TYPE" == "x11" ]]; then
+        uv sync --extra tray --extra tray-x11
+    else
+        uv sync --extra tray
+    fi
+
+    # Autostart at login
+    local autostart_dir="$HOME/.config/autostart"
+    mkdir -p "$autostart_dir"
+    cat > "$autostart_dir/stt-tray.desktop" << EOF
+[Desktop Entry]
+Type=Application
+Name=STT Typer Tray
+Comment=System tray icon for STT Typer (status, language, start/stop)
+Exec=$INSTALL_DIR/stt-tray
+Icon=audio-input-microphone
+Terminal=false
+X-GNOME-Autostart-enabled=true
+Categories=Utility;Accessibility;
+EOF
+    print_success "Tray installed and added to autostart ($autostart_dir/stt-tray.desktop)"
+
+    # Verify the session actually has a tray host for the icon to appear in.
+    local has_host="no"
+    if command_exists busctl; then
+        busctl --user list 2>/dev/null | grep -q "org.kde.StatusNotifierWatcher" && has_host="yes"
+    elif command_exists gdbus; then
+        gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+            --method org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher 2>/dev/null | grep -q true && has_host="yes"
+    fi
+
+    if [[ "$has_host" == "yes" ]]; then
+        print_success "StatusNotifier host detected - the tray icon will appear after login"
+    else
+        print_warning "No StatusNotifier host detected in this session"
+        if [[ "$XDG_CURRENT_DESKTOP" == *GNOME* || "$XDG_CURRENT_DESKTOP" == *gnome* ]]; then
+            echo "  → Install the GNOME extension 'AppIndicator and KStatusNotifierItem Support':"
+            echo "    https://extensions.gnome.org/extension/615/"
+        else
+            echo "  → Your desktop needs a StatusNotifier/Ayatana tray host (e.g. waybar 'tray' module)"
+        fi
+        echo "  → Diagnose anytime with: ./stt-tray --diagnose"
+    fi
+
+    # Start it now if a session bus is available
+    if [[ -n "$DBUS_SESSION_BUS_ADDRESS" || -S "$XDG_RUNTIME_DIR/bus" ]]; then
+        print_step "Starting the tray daemon..."
+        if "$INSTALL_DIR/stt-tray" --version >/dev/null 2>&1; then
+            nohup "$INSTALL_DIR/stt-tray" >/tmp/stt_tray.log 2>&1 &
+            print_success "Tray daemon started (log: /tmp/stt_tray.log)"
+        else
+            print_warning "Tray failed to start - check ./stt-tray --diagnose"
+        fi
+    fi
 }
 
 # Add to PATH (optional)
@@ -451,11 +529,17 @@ show_usage() {
     echo "   • Speaks into microphone → text appears where you type"
     echo "   • Logs saved to: /tmp/stt_typer.log"
     echo ""
-    echo -e "${BLUE}4. System Requirements:${NC}"
+    echo -e "${BLUE}4. System tray (if installed):${NC}"
+    echo "   • Shows live status: idle / recording / transcribing (animated) / error"
+    echo "   • Language badge: EN (blue) or বা (green, Bengali)"
+    echo "   • Right-click menu: start/stop, language, auto-typing, copy last output"
+    echo "   • Control it: ./stt-tray  (also: stt-typer tray, ./stt-tray --diagnose)"
+    echo ""
+    echo -e "${BLUE}5. System Requirements:${NC}"
     echo "   • Working microphone with system permissions"
     echo "   • Google API key (free tier available)"
     echo ""
-    echo -e "${BLUE}5. Session Type:${NC}"
+    echo -e "${BLUE}6. Session Type:${NC}"
     if [[ "$SESSION_TYPE" == "wayland" ]]; then
         echo "   • Detected: Wayland (main.py configured for Wayland)"
     elif [[ "$SESSION_TYPE" == "x11" ]]; then
@@ -486,6 +570,7 @@ main() {
     setup_session_files
     setup_uinput
     setup_toggle_script
+    setup_system_tray
     setup_global_access
     show_usage
 

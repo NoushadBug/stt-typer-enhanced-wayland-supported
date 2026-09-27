@@ -1,0 +1,372 @@
+"""TrayController - watches STT state and drives the tray icon + menu.
+
+Efficiency notes (this is the long-lived process, so it is built to idle
+cheaply):
+
+* the shared state file is checked with a single ``stat()`` per tick; the
+  tick runs at 300 ms normally and 100 ms only while the processing
+  spinner animates,
+* process liveness is an O(1) ``os.kill(pid, 0)`` against the pid the STT
+  process reported - no ``pgrep`` subprocesses,
+* a /proc scan fallback runs at most every 2 s and only when no state file
+  exists (covers STT processes started before the tray),
+* menu actions reuse the existing, battle-tested shell scripts
+  (``toggle_stt.sh`` etc.) so the tray, hotkeys and CLI always behave
+  identically.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import subprocess
+import time
+from typing import Any, Callable, Dict, List, Optional
+
+from . import state as st
+from .icons import IconSet, to_argb32
+from .platform import DesktopInfo
+
+logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BENGALI_FLAG_FILE = "/tmp/stt_typer_bengali.flag"
+
+TOGGLE_SCRIPT = os.path.join(PROJECT_ROOT, "toggle_stt.sh")
+TOGGLE_LANG_SCRIPT = os.path.join(PROJECT_ROOT, "toggle_stt_lang.sh")
+TOGGLE_TYPE_SCRIPT = os.path.join(PROJECT_ROOT, "toggle_auto_type.sh")
+LAST_OUTPUT_SCRIPT = os.path.join(PROJECT_ROOT, "get-last-output.sh")
+
+POLL_INTERVAL = 0.3          # seconds, normal watch cadence
+ANIM_INTERVAL = 0.1          # seconds, spinner frame cadence
+FALLBACK_SCAN_INTERVAL = 2.0
+ERROR_LINGER = 2.5           # seconds the error icon stays after failure
+
+_STATE_LABELS = {
+    st.STATE_IDLE: "Idle",
+    st.STATE_RECORDING: "Recording",
+    st.STATE_PROCESSING: "Transcribing",
+    st.STATE_TYPING: "Typing",
+    st.STATE_ERROR: "Error",
+}
+
+_LANG_LABELS = {"en": "English", "bn": "বাংলা (Bengali)"}
+_LANG_KEYS = ("en", "bn")
+
+
+class Snapshot:
+    """One coherent observation of everything the tray displays."""
+
+    __slots__ = ("state", "language", "auto_type", "running", "detail")
+
+    def __init__(self, state: str = st.STATE_IDLE, language: str = "en",
+                 auto_type: bool = True, running: bool = False, detail: str = ""):
+        self.state = state
+        self.language = language
+        self.auto_type = auto_type
+        self.running = running
+        self.detail = detail
+
+    def label(self) -> str:
+        base = _STATE_LABELS.get(self.state, self.state)
+        return f"{base} - {_LANG_LABELS.get(self.language, self.language)}"
+
+
+def _read_flag_language() -> str:
+    return "bn" if os.path.exists(BENGALI_FLAG_FILE) else "en"
+
+
+def _read_env_auto_type() -> bool:
+    """Parse AUTO_TYPE_ENABLED from the project .env (read on menu build)."""
+    try:
+        with open(os.path.join(PROJECT_ROOT, ".env"), "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                if key.strip() == "AUTO_TYPE_ENABLED":
+                    return value.strip().strip('"') != "0"
+    except OSError:
+        pass
+    return True  # project default
+
+
+class TrayController:
+    """State watcher, menu model and user actions for the tray."""
+
+    def __init__(self, icons: IconSet, env: Optional[DesktopInfo] = None,
+                 quit_cb: Optional[Callable[[], None]] = None):
+        self.icons = icons
+        self.env = env
+        self.quit_cb = quit_cb
+
+        self.snapshot = Snapshot()
+        self._frame = 0
+        self._last_error_seen = 0.0
+        self._last_fallback_scan = 0.0
+        self._last_mtime = -1.0
+        self._fallback_pid: Optional[int] = None
+        self._last_sig: Optional[tuple] = None
+        self._spawned: List[subprocess.Popen] = []
+
+        # Set by the backend; called with (snapshot) whenever the icon
+        # should change (state transition or animation frame advance).
+        self.on_view_change: Optional[Callable[[Snapshot], None]] = None
+        self.on_menu_change: Optional[Callable[[], None]] = None
+
+    # ------------------------------------------------------------ observe
+
+    def observe(self) -> Snapshot:
+        """Build the current Snapshot (cheap; called every tick)."""
+        snap_data = st.read_state()
+        snap = Snapshot(
+            language=_read_flag_language(),
+            auto_type=_read_env_auto_type(),
+        )
+
+        active = False
+        if snap_data:
+            snap_state = snap_data.get("state", st.STATE_IDLE)
+            pid = snap_data.get("pid")
+            alive = st.is_pid_alive(pid)
+            snap.running = alive
+            if snap_state in (st.STATE_RECORDING, st.STATE_PROCESSING, st.STATE_TYPING):
+                if alive:
+                    snap.state = snap_state
+                    active = True
+                    if snap_data.get("language") in _LANG_KEYS:
+                        snap.language = snap_data["language"]
+                    snap.detail = snap_data.get("detail", "")
+                else:
+                    # Stale file (SIGKILL'd process): fall through to idle.
+                    pass
+            elif snap_state == st.STATE_ERROR:
+                snap.state = st.STATE_ERROR
+                if snap_data.get("language") in _LANG_KEYS:
+                    snap.language = snap_data["language"]
+
+        if not active and not snap_data:
+            # No state file at all: maybe a pre-tray STT process runs.
+            now = time.monotonic()
+            if now - self._last_fallback_scan >= FALLBACK_SCAN_INTERVAL:
+                self._last_fallback_scan = now
+                self._fallback_pid = st.find_stt_pid()
+            if self._fallback_pid and st.is_pid_alive(self._fallback_pid):
+                snap.running = True
+                snap.state = st.STATE_RECORDING  # phase unknown; best guess
+
+        # Keep the error icon visible briefly even though main.py exits
+        # right after reporting the failure.
+        if snap.state == st.STATE_ERROR:
+            self._last_error_seen = time.monotonic()
+        elif (self._last_error_seen
+              and time.monotonic() - self._last_error_seen < ERROR_LINGER):
+            snap.state = st.STATE_ERROR
+
+        self.snapshot = snap
+        return snap
+
+    # ------------------------------------------------------------ refresh
+
+    def tick(self) -> float:
+        """One watch step; returns the delay until the next tick."""
+        self._reap_spawned()
+        snap = self.observe()
+
+        sig = self._signature(snap)
+        changed = sig != self._last_sig
+        if changed:
+            logger.info("state change: %s (language=%s, running=%s)",
+                        snap.state, snap.language, snap.running)
+
+        animate = snap.state == st.STATE_PROCESSING
+        if animate:
+            self._frame = (self._frame + 1) % len(self.icons.processing[snap.language])
+            changed = True
+
+        if changed and self.on_view_change:
+            self.on_view_change(snap)
+            self._last_sig = sig
+
+        return ANIM_INTERVAL if animate else POLL_INTERVAL
+
+    @staticmethod
+    def _signature(snap: Optional[Snapshot]):
+        if snap is None:
+            return None
+        return (snap.state, snap.language)
+
+    def refresh_menu(self):
+        """Rebuild the menu model (invoked when the menu is about to open)."""
+        snap = self.observe()
+        if self.on_menu_change:
+            self.on_menu_change()
+        return snap
+
+    # -------------------------------------------------------------- icon
+
+    def pixmap_for(self, snap: Snapshot):
+        """Return the (w, h, argb_bytes) pixmap representing ``snap``."""
+        icons = self.icons
+        if snap.state == st.STATE_RECORDING:
+            img = icons.recording[snap.language]
+        elif snap.state == st.STATE_PROCESSING:
+            img = icons.processing[snap.language][self._frame]
+        elif snap.state == st.STATE_ERROR:
+            img = icons.error[snap.language]
+        else:
+            img = icons.idle[snap.language]
+        return to_argb32(img)
+
+    def attention_pixmap(self):
+        return to_argb32(self.icons.error["en"])
+
+    def tooltip_for(self, snap: Snapshot) -> str:
+        label = _STATE_LABELS.get(snap.state, snap.state)
+        lang = _LANG_LABELS.get(snap.language, snap.language)
+        typing_mode = "auto-type" if snap.auto_type else "paste-only"
+        return f"{label} ({lang}) - {typing_mode}"
+
+    # -------------------------------------------------------------- menu
+
+    def build_menu(self) -> List[Dict[str, Any]]:
+        """Build the DBusMenu item list reflecting the current snapshot."""
+        snap = self.snapshot
+        items: List[Dict[str, Any]] = [
+            {
+                "id": 1,
+                "label": f"● {snap.label()}",
+                "enabled": False,
+                "on_activate": None,
+            },
+            {"id": 2, "type": "separator"},
+            {
+                "id": 3,
+                "label": "Stop Recording" if snap.running else "Start Recording",
+                "on_activate": self.action_toggle_run,
+            },
+            {
+                "id": 4,
+                "label": "Language",
+                "children": [
+                    {
+                        "id": 5,
+                        "label": "English",
+                        "toggle-type": "radio",
+                        "toggle-state": int(snap.language == "en"),
+                        "on_activate": lambda: self.action_set_language("en"),
+                    },
+                    {
+                        "id": 6,
+                        "label": "বাংলা (Bengali)",
+                        "toggle-type": "radio",
+                        "toggle-state": int(snap.language == "bn"),
+                        "on_activate": lambda: self.action_set_language("bn"),
+                    },
+                ],
+            },
+            {
+                "id": 7,
+                "label": "Auto-typing",
+                "toggle-type": "checkmark",
+                "toggle-state": int(snap.auto_type),
+                "on_activate": self.action_toggle_auto_type,
+            },
+            {"id": 8, "type": "separator"},
+            {
+                "id": 9,
+                "label": "Copy Last Output",
+                "on_activate": self.action_copy_last_output,
+            },
+            {
+                "id": 10,
+                "label": "Quit Tray",
+                "on_activate": self.action_quit,
+            },
+        ]
+        return items
+
+    # ------------------------------------------------------------ actions
+
+    def _reap_spawned(self):
+        """Collect finished action subprocesses (no zombies, no blocking)."""
+        if self._spawned:
+            self._spawned = [p for p in self._spawned if p.poll() is None]
+
+    def _run_script(self, script: str, *args: str) -> Optional[subprocess.Popen]:
+        """Fire-and-forget launcher for the existing toggle scripts.
+
+        Plain ``Popen`` (not the asyncio variant) so actions work from both
+        the asyncio SNI backend and the threaded pystray fallback.  Finished
+        children are reaped in :meth:`tick`.
+        """
+        if not os.path.exists(script):
+            logger.warning("script not found: %s", script)
+            return None
+        try:
+            proc = subprocess.Popen(
+                ["bash", script, *args],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            self._spawned.append(proc)
+            return proc
+        except Exception:
+            logger.exception("failed to launch %s", script)
+            return None
+
+    def action_toggle_run(self):
+        logger.info("menu: toggle run (was running=%s)", self.snapshot.running)
+        self._run_script(TOGGLE_SCRIPT)
+
+    def action_set_language(self, lang: str):
+        if lang == self.snapshot.language:
+            return
+        logger.info("menu: set language %s (running=%s)", lang, self.snapshot.running)
+        if self.snapshot.running:
+            # Restart the session in the other language, exactly like the
+            # keyboard shortcut does (toggle_stt_lang.sh flips + restarts).
+            self._run_script(TOGGLE_LANG_SCRIPT)
+        else:
+            try:
+                if lang == "bn":
+                    open(BENGALI_FLAG_FILE, "w").close()
+                else:
+                    os.unlink(BENGALI_FLAG_FILE)
+            except OSError:
+                logger.exception("could not update language flag file")
+        self.observe()
+
+    def action_toggle_auto_type(self):
+        logger.info("menu: toggle auto-type")
+        self._run_script(TOGGLE_TYPE_SCRIPT)
+
+    def action_copy_last_output(self):
+        logger.info("menu: copy last output")
+        self._run_script(LAST_OUTPUT_SCRIPT)
+
+    def action_quit(self):
+        logger.info("menu: quit requested")
+        cb = self.quit_cb
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                logger.exception("quit callback failed")
+
+
+async def run_watch_loop(controller: TrayController, stop_event: asyncio.Event):
+    """Drive :meth:`TrayController.tick` until ``stop_event`` is set."""
+    while not stop_event.is_set():
+        try:
+            delay = controller.tick()
+        except Exception:
+            logger.exception("watch tick failed")
+            delay = POLL_INTERVAL
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=delay)
+        except asyncio.TimeoutError:
+            pass
