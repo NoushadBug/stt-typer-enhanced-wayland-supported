@@ -60,8 +60,11 @@ def state_file_path() -> str:
 def write_state(state: str, **fields: Any) -> bool:
     """Atomically merge-update the state file. Never raises.
 
-    ``fields`` may contain ``language``, ``auto_type``, ``pid`` and
-    ``detail``; they override the previous snapshot's values.
+    ``fields`` may contain ``language``, ``auto_type`` and ``detail``; they
+    override the previous snapshot's values.  The reporting process's pid
+    is always stamped (explicit ``pid`` in ``fields`` wins, used by tools
+    and tests) so the tray can check liveness - a leftover pid from an
+    earlier session must never mark a live one as stale.
     """
     if state not in VALID_STATES:
         logger.warning("write_state: unknown state %r ignored", state)
@@ -70,6 +73,7 @@ def write_state(state: str, **fields: Any) -> bool:
     data = read_state() or {}
     data.update(fields)
     data["state"] = state
+    data["pid"] = fields.get("pid", os.getpid())
     data["updated"] = time.time()
 
     path = state_file_path()

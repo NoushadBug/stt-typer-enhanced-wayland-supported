@@ -65,6 +65,17 @@ class StateProtocolTests(unittest.TestCase):
             f.write("{not json")
         self.assertIsNone(st.read_state())
 
+    def test_pid_always_stamped_and_never_stale(self):
+        # Without an explicit pid the *writer's* pid is stamped - this is
+        # what main.py relies on, and a stale pid from an earlier session
+        # must never survive into a new state write.
+        st.write_state(st.STATE_RECORDING, language="bn")
+        self.assertEqual(st.read_state()["pid"], os.getpid())
+        st.write_state(st.STATE_PROCESSING, pid=4242)
+        self.assertEqual(st.read_state()["pid"], 4242)
+        st.write_state(st.STATE_IDLE)
+        self.assertEqual(st.read_state()["pid"], os.getpid())
+
     def test_is_pid_alive(self):
         proc = subprocess.Popen(["sleep", "5"])
         try:
@@ -159,6 +170,16 @@ class ControllerTests(unittest.TestCase):
     def set_state(self, state, **fields):
         st.write_state(state, pid=self.dummy.pid, **fields)
 
+    def test_recording_reported_without_explicit_pid_shows_in_tray(self):
+        # Regression: main.py reports states without passing a pid, so the
+        # tray must treat the writer's (live) pid as the STT process -
+        # previously recording/processing were rejected as stale and the
+        # icon never changed during real sessions.
+        st.write_state(st.STATE_RECORDING, language="bn")
+        snap = self.controller.observe()
+        self.assertEqual(snap.state, st.STATE_RECORDING)
+        self.assertTrue(snap.running)
+
     def test_idle_without_state_file(self):
         snap = self.controller.observe()
         self.assertEqual(snap.state, st.STATE_IDLE)
@@ -243,6 +264,43 @@ class ControllerTests(unittest.TestCase):
         self.controller.tick()
         self.assertTrue(seen)
         self.assertEqual(seen[-1].state, st.STATE_RECORDING)
+
+
+class DBusMenuServiceTests(unittest.TestCase):
+    def _service_with_items(self):
+        from stt_tray.dbusmenu import DBusMenuService
+        svc = DBusMenuService()
+        items = [
+            {"id": 1, "label": "Start Recording", "on_activate": None},
+            {"id": 2, "type": "separator"},
+            {"id": 3, "label": "Language", "children": [
+                {"id": 4, "label": "English", "toggle-type": "radio",
+                 "toggle-state": 1, "on_activate": None},
+            ]},
+        ]
+        return svc, items
+
+    def test_update_menu_is_silent_when_model_unchanged(self):
+        # Submenus break if AboutToShow -> LayoutUpdated churn rebuilds the
+        # menu mid-open, so identical models must not bump the revision.
+        svc, items = self._service_with_items()
+        self.assertTrue(svc.update_menu(items))
+        rev = svc._revision
+        self.assertFalse(svc.update_menu(self._service_with_items()[1]))
+        self.assertEqual(svc._revision, rev)
+        # A visible change (label flip) must notify again.
+        changed = [dict(item) for item in items]
+        changed[0] = dict(changed[0], label="Stop Recording")
+        self.assertTrue(svc.update_menu(changed))
+        self.assertEqual(svc._revision, rev + 1)
+
+    def test_layout_includes_submenu_children(self):
+        svc, items = self._service_with_items()
+        svc.update_menu(items)
+        node = svc._layout_node(svc._find(3), -1, None)
+        self.assertEqual(node[0], 3)
+        self.assertEqual(len(node[2]), 1)          # submenu child present
+        self.assertEqual(node[2][0].value[0], 4)   # child id
 
 
 if __name__ == "__main__":

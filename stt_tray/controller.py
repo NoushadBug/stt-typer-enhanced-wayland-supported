@@ -217,12 +217,18 @@ class TrayController:
             return None
         return (snap.state, snap.language)
 
-    def refresh_menu(self):
-        """Rebuild the menu model (invoked when the menu is about to open)."""
-        snap = self.observe()
-        if self.on_menu_change:
-            self.on_menu_change()
-        return snap
+    def refresh_menu(self) -> bool:
+        """Rebuild the menu model; True when something visible changed.
+
+        Invoked from the DBusMenu AboutToShow hook - the return value is
+        the protocol's "needsUpdate", so unchanged models cause neither a
+        host-side refetch nor a LayoutUpdated signal (which would close an
+        open submenu).
+        """
+        self.observe()
+        if self.on_menu_change is not None:
+            return bool(self.on_menu_change())
+        return False
 
     # -------------------------------------------------------------- icon
 

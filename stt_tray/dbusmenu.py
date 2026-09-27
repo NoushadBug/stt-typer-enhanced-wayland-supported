@@ -35,14 +35,38 @@ class DBusMenuService(ServiceInterface):
         super().__init__("com.canonical.dbusmenu")
         self._items: List[Dict[str, Any]] = []
         self._revision: int = 1
+        self._served_sig: Optional[tuple] = None
 
     # ------------------------------------------------------------------ API
 
-    def update_menu(self, items: List[Dict[str, Any]]):
-        """Replace the menu model and notify hosts."""
+    @staticmethod
+    def _model_signature(items: List[Dict[str, Any]]) -> tuple:
+        """Comparable digest of everything hosts render (no handlers)."""
+
+        def one(item):
+            children = item.get("children")
+            return (item["id"], item.get("type", "standard"), item.get("label"),
+                    item.get("enabled", True), item.get("visible", True),
+                    item.get("toggle-type"), int(bool(item.get("toggle-state", 0))),
+                    tuple(one(c) for c in children) if children is not None else None)
+
+        return tuple(one(item) for item in items)
+
+    def update_menu(self, items: List[Dict[str, Any]]) -> bool:
+        """Swap the served menu model, notifying hosts only on real changes.
+
+        Hosts rebuild their whole menu widget tree on ``LayoutUpdated`` -
+        emitting it while a submenu opens (AboutToShow) makes the submenu
+        close again, so identical models must be silent.
+        """
+        sig = self._model_signature(items)
+        if sig == self._served_sig:
+            return False
         self._items = items
+        self._served_sig = sig
         self._revision += 1
         self.LayoutUpdated(self._revision, 0)
+        return True
 
     def item_ids(self) -> List[int]:
         return [item["id"] for item in self._items]
@@ -158,21 +182,23 @@ class DBusMenuService(ServiceInterface):
 
     @method()
     def AboutToShow(self, id: "i") -> "b":
-        # Returning True tells the host the layout may have changed and it
-        # should call GetLayout again - our controller refreshes the model
-        # in the AboutToShow hook, so menus always show current state.
+        # The controller refresh hook rebuilds the model from live state;
+        # "needsUpdate" (True) is returned only when something actually
+        # changed, so unchanged menus - and open submenus - are left alone.
         hook = getattr(self, "on_about_to_show", None)
+        changed = False
         if hook is not None:
             try:
-                hook()
+                changed = bool(hook())
             except Exception:
                 logger.exception("AboutToShow hook failed")
-        return True
+        return changed
 
     @method()
     def AboutToShowGroup(self, ids: "ai") -> "(aiai)":
-        # (ids needing update via GetLayout, ids that need no update)
-        return [[i for i in ids], []]
+        # (ids needing a GetLayout refresh, ids that were not found)
+        changed = [item_id for item_id in ids if self.AboutToShow(item_id)]
+        return [changed, []]
 
     # ----------------------------------------------------------- signals
 
