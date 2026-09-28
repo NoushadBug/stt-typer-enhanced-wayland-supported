@@ -90,7 +90,6 @@ class ModelManager:
     # Gemini 3 preview & 2.5 series (Stable) - fallbacks
     MODELS = [
         "gemini-3.8-flash",
-        "gemini-3.8-flash-tts",
         "gemini-3.5-flash",
         "gemini-3.7-flash",  # Stable, newest and most capable Flash
         "gemini-3.6-flash",  # Stable, balanced speed/multimodal
@@ -862,6 +861,21 @@ def _audio_content(client):
     return client.files.upload(file=AUDIO_FILE)
 
 
+def is_model_capability_error(error_str: str) -> bool:
+    """True when the API rejected the request because *this model* cannot
+    handle audio input (e.g. a TTS-only model in the rotation).
+
+    Such a failure says nothing about the API key or the request shape -
+    the next model in the rotation may transcribe fine.
+    """
+    markers = (
+        "modality",
+        "not enabled for this model",
+        "not supported for this model",
+    )
+    return any(marker in error_str for marker in markers)
+
+
 def transcribe_audio():
     """Send audio file to Google Gemini for transcription with API key + model rotation.
 
@@ -993,6 +1007,16 @@ def transcribe_audio():
                     )
                     break
             else:
+                # A model that cannot handle audio input (e.g. TTS-only)
+                # will fail every time it comes up - drop it from the
+                # rotation and let the remaining models run. The key and
+                # the request are fine, so only the model is marked.
+                if is_model_capability_error(error_str):
+                    model_manager.mark_failed(current_model)
+                    logger.error(f"Model cannot handle this request, skipping it: {e}")
+                    if model_manager.get_remaining_count() > 0:
+                        continue
+
                 # Non-retryable error (auth, invalid request, etc.)
                 logger.error(f"Non-retryable API error: {e}")
                 feedback("error", f"API Error: {str(e)[:100]}")
