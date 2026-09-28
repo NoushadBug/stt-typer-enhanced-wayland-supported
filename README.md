@@ -370,7 +370,7 @@ daemon refreshes itself - it quits and restarts in-place (same pid,
 | State | Icon | Detail |
 |-------|------|--------|
 | Idle | Gray microphone + big language letter | E (blue) / ব (green), slightly smaller than the mic |
-| Recording | **White mic on a pulsing red disc (heartbeat animation)** + language letter | Disc swells/dims in a lub-dub rhythm |
+| Recording | **White mic + white letter on a pulsing red plate that fills the icon (heartbeat animation)** | Plate swells/dims in a lub-dub rhythm |
 | Transcribing | Dimmed mic + **animated spinner** | Language letter stays visible |
 | Error | Big red "!" beside the dimmed mic | Tray highlights until ~2.5 s after failure |
 

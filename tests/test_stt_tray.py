@@ -140,15 +140,25 @@ class IconTests(unittest.TestCase):
 
     def test_recording_frame_has_white_mic_on_red_disc(self):
         img = self.icons.recording["en"][1][48]   # index 1 = peak of the beat
-        # disc-only spot (left of the cradle, inside the disc radius)
+        # plate-only spot (left of the cradle, inside the red plate)
         r, g, b, a = img.getpixel((5, 25))
         self.assertGreater(r, 150)               # red dominant
         self.assertLess(g, 130)
-        # the microphone capsule stroke on top of the disc is white
+        # the microphone capsule stroke on top of the plate is white
         wr, wg, wb, wa = img.getpixel((14, 15))
         self.assertGreater(wr, 220)
         self.assertGreater(wg, 220)
         self.assertGreater(wa, 200)
+
+    def test_recording_plate_fills_the_icon(self):
+        # The red plate must be unmissable: at the peak of the beat it
+        # reaches within a few px of every icon edge (checked mid-edge,
+        # clear of the rounded corners).
+        img = self.icons.recording["bn"][1][48]
+        for x, y in ((3, 24), (24, 3), (44, 24), (24, 44)):
+            r, g, b, a = img.getpixel((x, y))
+            self.assertGreater(r, 150, f"plate missing near edge ({x},{y})")
+            self.assertLess(g, 130)
 
     def test_pixmap_set_serves_all_native_sizes(self):
         from stt_tray.icons import pixmap_set

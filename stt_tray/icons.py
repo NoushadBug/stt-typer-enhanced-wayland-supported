@@ -13,8 +13,9 @@ Icon design (square, transparent background), laid out on a 48-unit grid:
 
     * microphone glyph on the LEFT half, colored by state:
         idle  -> slate gray mic
-        recording -> WHITE mic on a pulsing red disc (heartbeat animation,
-                     the disc fades/swells in a lub-dub rhythm)
+        recording -> the whole icon becomes a pulsing red plate (heartbeat
+                     animation: the plate swells/brightens in a lub-dub
+                     rhythm) with a WHITE mic and WHITE language letter
         processing -> dimmed mic + rotating blue spinner ring (12 frames)
         error -> dimmed mic + red "!" (shown as the attention icon)
     * language letter on the RIGHT, beside the mic and slightly smaller
@@ -232,10 +233,11 @@ def _draw_letter(img: Image.Image, text: str, candidates: Tuple[str, ...],
     img.alpha_composite(layer)
 
 
-def _draw_badge(img: Image.Image, lang: str, size: int):
+def _draw_badge(img: Image.Image, lang: str, size: int, fill=None):
     """Bake the big language letter (E / ব) into the right half of ``img``."""
     text, candidates = _letter_text(lang)
-    fill = C_LETTER_BN if lang == "bn" else C_LETTER_EN
+    if fill is None:
+        fill = C_LETTER_BN if lang == "bn" else C_LETTER_EN
     _draw_letter(img, text, candidates, fill, size)
 
 
@@ -245,26 +247,25 @@ def _draw_attention_mark(img: Image.Image, size: int):
 
 
 def _heartbeat_frame(index: int, size: int) -> Image.Image:
-    """One frame of the recording state: white mic on a pulsing red disc.
+    """One frame of the recording state: white mic on a pulsing red plate.
 
-    The disc is centered on the (left-shifted) microphone and swells and
+    The plate fills nearly the whole icon (a few units of padding) so
+    "recording" is unmissable even at panel size.  It swells and
     brightens in a heartbeat rhythm, then settles back to a dim floor -
-    the "disappear and reappear" pulse.  The language letter area stays
-    clear of the disc.
+    the "disappear and reappear" pulse.  The language letter is baked on
+    top by :meth:`IconSet._finish_frame`, in white to match the mic.
     """
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     beat = _heartbeat(index / HEARTBEAT_FRAMES)
 
-    # pulsing red disc behind the microphone
     alpha = int(HEARTBEAT_BASE_ALPHA + (255 - HEARTBEAT_BASE_ALPHA) * beat)
     unit = size / 48
-    radius = (10.5 + 1.2 * beat) * unit
-    cx = MIC_CX * unit
-    cy = (MIC_CAPSULE_Y0 + MIC_BASE_Y) / 2 * unit
+    inset = (4.0 - 2.5 * beat) * unit
     layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.ellipse((cx - radius, cy - radius, cx + radius, cy + radius),
-              fill=(*C_RECORDING[:3], alpha))
+    d.rounded_rectangle((inset, inset, size - inset, size - inset),
+                        radius=max(2, round(9 * unit)),
+                        fill=(*C_RECORDING[:3], alpha))
     img.alpha_composite(layer)
 
     # solid white microphone on top
@@ -309,10 +310,12 @@ class IconSet:
         self.idle: Dict[str, Dict[int, Image.Image]] = {
             lang: {s: state_art(C_IDLE, lang, s) for s in SIZES} for lang in ("en", "bn")
         }
-        # Recording is animated: white mic over a heartbeat-pulsing red disc.
+        # Recording is animated: white mic + white letter over a
+        # heartbeat-pulsing red plate that fills the icon.
         self.recording: Dict[str, List[Dict[int, Image.Image]]] = {
             lang: [
-                {s: self._finish_frame(_heartbeat_frame(i, s), lang, s)
+                {s: self._finish_frame(_heartbeat_frame(i, s), lang, s,
+                                       letter_fill=(255, 255, 255, 255))
                  for s in SIZES}
                 for i in range(HEARTBEAT_FRAMES)
             ]
@@ -331,9 +334,10 @@ class IconSet:
         }
 
     @staticmethod
-    def _finish_frame(img: Image.Image, lang: str, size: int) -> Image.Image:
+    def _finish_frame(img: Image.Image, lang: str, size: int,
+                      letter_fill=None) -> Image.Image:
         """Bake the language letter onto an animated frame."""
-        _draw_badge(img, lang, size)
+        _draw_badge(img, lang, size, fill=letter_fill)
         return img
 
 
