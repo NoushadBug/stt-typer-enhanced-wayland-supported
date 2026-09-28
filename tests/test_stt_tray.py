@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from stt_tray import state as st
 from stt_tray import platform as plat
 from stt_tray.controller import TrayController
-from stt_tray.icons import BADGE_TEXT_MIN_SIZE, SIZES, IconSet, to_argb32
+from stt_tray.icons import SIZES, IconSet, to_argb32
 
 
 class StateProtocolTests(unittest.TestCase):
@@ -141,11 +141,11 @@ class IconTests(unittest.TestCase):
     def test_recording_frame_has_white_mic_on_red_disc(self):
         img = self.icons.recording["en"][1][48]   # index 1 = peak of the beat
         # disc-only spot (left of the cradle, inside the disc radius)
-        r, g, b, a = img.getpixel((10, 28))
+        r, g, b, a = img.getpixel((5, 25))
         self.assertGreater(r, 150)               # red dominant
         self.assertLess(g, 130)
         # the microphone capsule stroke on top of the disc is white
-        wr, wg, wb, wa = img.getpixel((24, 12))
+        wr, wg, wb, wa = img.getpixel((14, 15))
         self.assertGreater(wr, 220)
         self.assertGreater(wg, 220)
         self.assertGreater(wa, 200)
@@ -158,15 +158,37 @@ class IconTests(unittest.TestCase):
             self.assertEqual(w, h)
             self.assertEqual(len(argb), w * h * 4)  # ARGB32
 
-    def test_small_sizes_use_color_chip_without_text(self):
-        # Below BADGE_TEXT_MIN_SIZE the badge must still exist (colored
-        # pixels in the badge corner) even though it carries no text.
-        size = min(SIZES)
-        img = self.icons.idle["bn"][size]
-        corner = img.getpixel((int(size * 0.9), int(size * 0.85)))
-        self.assertGreater(corner[3], 0, "badge chip missing at small size")
-        if size < BADGE_TEXT_MIN_SIZE:
-            self.assertNotEqual(size, 48)
+    def test_language_letter_visible_at_every_size(self):
+        # The big language letter (E / ব) must render beside the mic at
+        # every size: the right half of the icon carries ink, and the two
+        # languages are distinguishable (blue E vs green ব).
+        for size in SIZES:
+            for lang in ("en", "bn"):
+                img = self.icons.idle[lang][size]
+                right = img.crop((size // 2, 0, size, size))
+                self.assertGreater(right.getchannel("A").getextrema()[1], 0,
+                                   f"{lang} letter missing at {size}px")
+            self.assertNotEqual(self.icons.idle["en"][size].tobytes(),
+                                self.icons.idle["bn"][size].tobytes(),
+                                f"en/bn icons identical at {size}px")
+
+    def test_letter_stays_inside_icon_bounds(self):
+        # The letter (with outline) must not cross the icon edge at any
+        # size - the fitted glyph box stays within [0, size].
+        from stt_tray import icons as ic
+        from stt_tray.icons import _letter_anchor, _fitted_font, _outline
+        from PIL import Image, ImageDraw
+        for text, cands in (("E", ic._LATIN_FONTS), ("ব", ic._BENGALI_FONTS)):
+            for size in SIZES:
+                font = _fitted_font(text, cands, size)
+                d = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
+                sw = _outline(size)
+                b = d.textbbox((0, 0), text, font=font, stroke_width=sw)
+                cx, _, _ = _letter_anchor(size)
+                self.assertGreaterEqual(cx - (b[2] - b[0]) / 2, 0,
+                                        f"{text} clips left at {size}px")
+                self.assertLessEqual(cx + (b[2] - b[0]) / 2, size,
+                                     f"{text} clips right at {size}px")
 
 
 class PlatformTests(unittest.TestCase):

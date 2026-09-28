@@ -60,7 +60,7 @@ chmod +x install.sh
 
 ### System Tray
 - **Live Status Icon** - Idle (gray mic), recording (red mic), transcribing (animated spinner)
-- **Language Badge** - Blue "EN" or green "বা" baked into the icon
+- **Language Letter** - Big blue "E" or green "ব" beside the mic, baked into the icon
 - **Right-Click Menu** - Start/stop recording, switch language, toggle auto-typing, copy last output
 - **Error Attention** - Failures highlight the icon briefly via the tray's attention state
 - **Compositor-Agnostic** - StatusNotifierItem over D-Bus: identical on Wayland and X11
@@ -369,10 +369,10 @@ daemon refreshes itself - it quits and restarts in-place (same pid,
 
 | State | Icon | Detail |
 |-------|------|--------|
-| Idle | Gray microphone + language badge | EN (blue) / বা (green) |
-| Recording | **White mic on a pulsing red disc (heartbeat animation)** + badge | Disc swells/dims in a lub-dub rhythm |
-| Transcribing | Dimmed mic + **animated spinner** | Badge stays visible |
-| Error | Red "!" attention chip | Tray highlights until ~2.5 s after failure |
+| Idle | Gray microphone + big language letter | E (blue) / ব (green), slightly smaller than the mic |
+| Recording | **White mic on a pulsing red disc (heartbeat animation)** + language letter | Disc swells/dims in a lub-dub rhythm |
+| Transcribing | Dimmed mic + **animated spinner** | Language letter stays visible |
+| Error | Big red "!" beside the dimmed mic | Tray highlights until ~2.5 s after failure |
 
 Icons are served in native sizes (16/24/32/48 px, with bolder strokes on
 the small sizes) so hosts render them crisp at their panel size. If the
