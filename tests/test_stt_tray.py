@@ -21,7 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from stt_tray import state as st
 from stt_tray import platform as plat
-from stt_tray.controller import TrayController
+from stt_tray import controller as ctl
+from stt_tray.controller import TrayController, RESTART_SCRIPT, RETRY_SCRIPT
 from stt_tray.icons import SIZES, IconSet, to_argb32
 
 
@@ -376,6 +377,84 @@ class ControllerTests(unittest.TestCase):
         self.controller.action_toggle_run()
         self.controller.action_toggle_auto_type()
         self.assertEqual(len(calls), 2)
+
+    def test_menu_has_restart_service_item(self):
+        labels = [i.get("label", "") for i in self.controller.build_menu()]
+        self.assertIn("Restart Service", labels)
+        # it sits right before Quit Tray, after the separator
+        self.assertLess(labels.index("Restart Service"), labels.index("Quit Tray"))
+
+    def test_restart_service_action_runs_script_and_restarts(self):
+        # The restart item must launch restart_service.sh (stubbed: no real
+        # STT session starts) and then ask the daemon to re-exec itself.
+        calls = []
+        scripts = []
+        self.controller.restart_cb = lambda: calls.append(True)
+        self.controller._run_script = lambda script, *a: scripts.append(script) or True
+        self.controller.action_restart_service()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(scripts, [RESTART_SCRIPT])
+
+    # ------------------------------------------------------- retry item
+
+    def _with_pending_retry(self):
+        """Patch the kept-failed-recording path into the test tmpdir."""
+        pending = os.path.join(self.tmp, "pending-retry.wav")
+        return mock.patch.object(ctl, "PENDING_RETRY_WAV", pending), pending
+
+    def test_retry_item_appears_only_with_kept_recording(self):
+        patch, pending = self._with_pending_retry()
+        with patch:
+            self.controller.observe()
+            labels = [i.get("label", "") for i in self.controller.build_menu()]
+            self.assertNotIn("Retry last transcription", labels)
+
+            open(pending, "wb").close()   # main.py kept a failed recording
+            self.controller.observe()
+            labels = [i.get("label", "") for i in self.controller.build_menu()]
+            self.assertIn("Retry last transcription", labels)
+            # ...and it sits with the other utilities, before Restart Service
+            self.assertLess(labels.index("Retry last transcription"),
+                            labels.index("Restart Service"))
+
+    def test_retry_item_disabled_while_session_active(self):
+        patch, pending = self._with_pending_retry()
+        with patch:
+            open(pending, "wb").close()
+            self.set_state(st.STATE_RECORDING, language="en")
+            self.controller.observe()
+            item = next(i for i in self.controller.build_menu()
+                        if i.get("label") == "Retry last transcription")
+            self.assertFalse(item["enabled"])
+
+    def test_retry_action_runs_script_and_restarts(self):
+        calls = []
+        scripts = []
+        self.controller.restart_cb = lambda: calls.append(True)
+        self.controller._run_script = lambda script, *a: scripts.append(script) or True
+        self.controller.action_retry_transcription()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(scripts, [RETRY_SCRIPT])
+
+    def test_retry_action_ignored_while_session_active(self):
+        self.set_state(st.STATE_RECORDING, language="en")
+        self.controller.observe()
+        scripts = []
+        self.controller._run_script = lambda script, *a: scripts.append(script) or True
+        self.controller.action_retry_transcription()
+        self.assertEqual(scripts, [])
+
+    def test_kept_recording_appearing_refreshes_menu(self):
+        # The watch loop must push a menu update when main.py writes (or
+        # clears) the kept recording - not only on state changes.
+        patch, pending = self._with_pending_retry()
+        with patch:
+            self.controller.tick()
+            refreshes = []
+            self.controller.on_menu_change = lambda: refreshes.append(True)
+            open(pending, "wb").close()
+            self.controller.tick()
+            self.assertEqual(refreshes, [True])
 
     def test_run_script_double_fork_leaves_no_zombie(self):
         import tempfile

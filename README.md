@@ -61,8 +61,9 @@ chmod +x install.sh
 ### System Tray
 - **Live Status Icon** - Idle (gray mic), recording (red mic), transcribing (animated spinner)
 - **Language Letter** - Big blue "E" or green "ব" beside the mic, baked into the icon
-- **Right-Click Menu** - Start/stop recording, switch language, toggle auto-typing, copy last output
+- **Right-Click Menu** - Start/stop recording, switch language, toggle auto-typing, copy last output, retry a failed transcription
 - **Error Attention** - Failures highlight the icon briefly via the tray's attention state
+- **Failed-Recording Recovery** - When transcription fails (rate limit, API outage), the recording is kept and a **Retry last transcription** item appears in the menu
 - **Compositor-Agnostic** - StatusNotifierItem over D-Bus: identical on Wayland and X11
 
 ### Platform Support
@@ -354,9 +355,19 @@ notifications work exactly as before, with or without the tray.
 │ Auto Typing - On              │  ← toggles with "Auto Typing - Off"
 │ ───────────────────────────── │
 │ Copy Last Output              │
+│ Retry last transcription      │  ← only while a failed recording is kept
+│ Restart Service               │  ← full restart: STT session + tray
 │ Quit Tray                     │
 └───────────────────────────────┘
 ```
+
+**Retry last transcription** appears only after a session's transcription
+failed (all keys/models rate limited, API outage, ...). The failed
+recording is kept at `~/.cache/stt-typer/pending-retry.wav` (with the
+language it was recorded in), and clicking the item re-runs the full
+pipeline on it - no new recording - then types/pastes the text as usual.
+A successful retry (or any later successful session) clears the kept
+recording; a failed retry keeps it, so you can try again later.
 
 Every control is a flat toggle: the label shows the current value and
 flips when clicked (start/stop takes effect immediately; the language
@@ -563,7 +574,7 @@ sudo usermod -aG audio $USER
 **Rate limit errors:**
 - The app automatically rotates keys and models
 - Add more API keys to `.env` if needed
-- Wait a few minutes before retrying
+- Wait a few minutes, then use **Retry last transcription** in the tray menu - the failed recording is kept for you
 
 ### Getting Help
 

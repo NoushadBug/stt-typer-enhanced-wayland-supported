@@ -1,7 +1,9 @@
 import argparse
+import json
 import logging
 import os
 import random
+import shutil
 import signal
 import subprocess
 import sys
@@ -32,6 +34,11 @@ parser.add_argument(
     "--type",
     action="store_true",
     help="Enable automatic typing",
+)
+parser.add_argument(
+    "--retry",
+    action="store_true",
+    help="Re-transcribe the last failed recording instead of recording anew",
 )
 args = parser.parse_args()
 
@@ -82,6 +89,9 @@ class ModelManager:
     # Gemini 3.x series (Stable) - latest capabilities
     # Gemini 3 preview & 2.5 series (Stable) - fallbacks
     MODELS = [
+        "gemini-3.8-flash",
+        "gemini-3.8-flash-tts",
+        "gemini-3.5-flash",
         "gemini-3.7-flash",  # Stable, newest and most capable Flash
         "gemini-3.6-flash",  # Stable, balanced speed/multimodal
         "gemini-3-flash-preview",  # Preview, latest gen
@@ -431,6 +441,15 @@ AUDIO_FILE = "/tmp/stt_recording.wav"
 # (inline requests must stay well under the 20 MB request limit).
 INLINE_AUDIO_LIMIT = 15 * 1024 * 1024
 
+# A recording whose transcription failed is kept here (plus a small json
+# noting its language) so "Retry last transcription" can re-run it later -
+# rate limits and API outages are usually transient.
+CACHE_DIR = os.path.join(
+    os.path.expanduser(os.environ.get("XDG_CACHE_HOME", "~/.cache")), "stt-typer"
+)
+PENDING_RETRY_WAV = os.path.join(CACHE_DIR, "pending-retry.wav")
+PENDING_RETRY_META = os.path.join(CACHE_DIR, "pending-retry.json")
+
 # Bengali mode flag
 BENGALI_MODE = os.getenv("BENGALI_MODE", "0") == "1"
 
@@ -462,6 +481,27 @@ def cleanup_audio_file():
             os.remove(AUDIO_FILE)
     except Exception as e:
         logger.error(f"Error cleaning up audio file: {e}")
+
+
+def save_pending_retry():
+    """Keep the just-recorded audio (and its language) for a later retry."""
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        shutil.copyfile(AUDIO_FILE, PENDING_RETRY_WAV)
+        with open(PENDING_RETRY_META, "w", encoding="utf-8") as f:
+            json.dump({"language": "bn" if BENGALI_MODE else "en"}, f)
+        logger.info(f"Failed recording kept for retry: {PENDING_RETRY_WAV}")
+    except Exception as e:
+        logger.warning(f"Could not keep failed recording for retry: {e}")
+
+
+def clear_pending_retry():
+    """Drop the kept failed recording (after a successful transcription)."""
+    for path in (PENDING_RETRY_WAV, PENDING_RETRY_META):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def record_audio():
@@ -823,9 +863,14 @@ def _audio_content(client):
 
 
 def transcribe_audio():
-    """Send audio file to Google Gemini for transcription with API key + model rotation."""
+    """Send audio file to Google Gemini for transcription with API key + model rotation.
+
+    Returns True when a transcript was produced (even if typing afterwards
+    fell back to the clipboard - the text exists, no retry is needed), and
+    False when no text could be obtained.
+    """
     if not os.path.exists(AUDIO_FILE):
-        return
+        return False
 
     # Calculate max retries based on available keys and models
     total_combinations = (
@@ -840,7 +885,7 @@ def transcribe_audio():
         logger.error(
             "All API keys and/or models have failed. Cannot proceed with transcription."
         )
-        return
+        return False
 
     last_error = None
     attempt_count = 0
@@ -853,7 +898,7 @@ def transcribe_audio():
         if not current_key or not current_model:
             logger.error("No API key or model available")
             feedback("error", "No API key or model configured")
-            return
+            return False
 
         attempt_count += 1
         logger.info(
@@ -885,8 +930,7 @@ def transcribe_audio():
                 clean_text = response.text.strip()
 
                 # Save to cache file for later retrieval
-                cache_dir = os.path.expanduser(os.environ.get("XDG_CACHE_HOME", "~/.cache"))
-                cache_file = os.path.join(cache_dir, "stt-typer", "last-output.txt")
+                cache_file = os.path.join(CACHE_DIR, "last-output.txt")
                 os.makedirs(os.path.dirname(cache_file), exist_ok=True)
                 with open(cache_file, "w", encoding="utf-8") as f:
                     f.write(clean_text)
@@ -900,9 +944,10 @@ def transcribe_audio():
                     feedback("done", clean_text)
                 else:
                     feedback("error", "Failed to type text")
-            else:
-                feedback("error", "No transcription received")
-            return  # Success, exit the retry loop
+                return True
+
+            feedback("error", "No transcription received")
+            return False
 
         except Exception as e:
             last_error = e
@@ -951,13 +996,50 @@ def transcribe_audio():
                 # Non-retryable error (auth, invalid request, etc.)
                 logger.error(f"Non-retryable API error: {e}")
                 feedback("error", f"API Error: {str(e)[:100]}")
-                return
+                return False
 
     # All retries exhausted
     logger.error(
         f"Transcription failed after {attempt_count} attempts. Last error: {last_error}"
     )
     feedback("error", f"Failed after {attempt_count} attempts")
+    return False
+
+
+def run_retry():
+    """Re-transcribe the recording kept from a failed session (--retry)."""
+    global BENGALI_MODE
+
+    if not os.path.exists(PENDING_RETRY_WAV):
+        feedback("error", "No failed recording to retry")
+        logger.error("Retry requested but no failed recording is saved")
+        return
+
+    # Restore the language the recording was made in, so the retry
+    # transcribes it exactly like the original session would have.
+    language = None
+    try:
+        with open(PENDING_RETRY_META, "r", encoding="utf-8") as f:
+            language = json.load(f).get("language")
+    except (OSError, ValueError, AttributeError):
+        pass
+    BENGALI_MODE = (language or ("bn" if BENGALI_MODE else "en")) == "bn"
+
+    shutil.copyfile(PENDING_RETRY_WAV, AUDIO_FILE)
+    mode_str = "Bengali" if BENGALI_MODE else "English"
+    logger.info(
+        f"Retrying failed recording ({os.path.getsize(AUDIO_FILE) // 1024} KiB, {mode_str} mode)"
+    )
+    report_state(STATE_PROCESSING)
+
+    if transcribe_audio():
+        clear_pending_retry()
+        logger.info("Retry succeeded - kept recording cleared")
+    else:
+        logger.warning("Retry failed - recording kept for another retry")
+
+    cleanup_audio_file()
+    report_state(STATE_ERROR if _last_event_was_error else STATE_IDLE)
 
 
 def main():
@@ -972,6 +1054,10 @@ def main():
         logger.error("No API key configured. Please set GOOGLE_API_KEY in .env file")
         feedback("error", "No API key configured")
         sys.exit(1)
+
+    if args.retry:
+        run_retry()
+        return
 
     # Clean up any existing audio file
     cleanup_audio_file()
@@ -996,8 +1082,16 @@ def main():
 
     # Transcribe the recorded audio
     report_state(STATE_PROCESSING)
+    transcribed = False
     if os.path.exists(AUDIO_FILE):
-        transcribe_audio()
+        transcribed = transcribe_audio()
+
+    # Keep a failed recording for the tray's "Retry last transcription"
+    # item; a success clears any recording kept by an older failure.
+    if transcribed:
+        clear_pending_retry()
+    elif os.path.exists(AUDIO_FILE):
+        save_pending_retry()
 
     cleanup_audio_file()
 

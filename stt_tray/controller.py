@@ -35,6 +35,14 @@ TOGGLE_SCRIPT = os.path.join(PROJECT_ROOT, "toggle_stt.sh")
 TOGGLE_LANG_SCRIPT = os.path.join(PROJECT_ROOT, "toggle_stt_lang.sh")
 TOGGLE_TYPE_SCRIPT = os.path.join(PROJECT_ROOT, "toggle_auto_type.sh")
 LAST_OUTPUT_SCRIPT = os.path.join(PROJECT_ROOT, "get-last-output.sh")
+RESTART_SCRIPT = os.path.join(PROJECT_ROOT, "restart_service.sh")
+RETRY_SCRIPT = os.path.join(PROJECT_ROOT, "retry_transcription.sh")
+
+# Written by main.py when a transcription fails (audio + language kept for
+# a later retry); the Retry menu item exists exactly while this file does.
+# Keep in sync with main.py (PENDING_RETRY_WAV).
+_CACHE_DIR = os.path.expanduser(os.environ.get("XDG_CACHE_HOME", "~/.cache"))
+PENDING_RETRY_WAV = os.path.join(_CACHE_DIR, "stt-typer", "pending-retry.wav")
 
 POLL_INTERVAL = 0.3          # seconds, normal watch cadence
 ANIM_INTERVAL = 0.1          # seconds, spinner frame cadence
@@ -56,14 +64,16 @@ _LANG_KEYS = ("en", "bn")
 class Snapshot:
     """One coherent observation of everything the tray displays."""
 
-    __slots__ = ("state", "language", "auto_type", "running")
+    __slots__ = ("state", "language", "auto_type", "running", "retry_available")
 
     def __init__(self, state: str = st.STATE_IDLE, language: str = "en",
-                 auto_type: bool = True, running: bool = False):
+                 auto_type: bool = True, running: bool = False,
+                 retry_available: bool = False):
         self.state = state
         self.language = language
         self.auto_type = auto_type
         self.running = running
+        self.retry_available = retry_available
 
 
 def _read_flag_language() -> str:
@@ -140,6 +150,7 @@ class TrayController:
         snap = Snapshot(
             language=_read_flag_language(),
             auto_type=self._auto_type.get(),
+            retry_available=os.path.exists(PENDING_RETRY_WAV),
         )
 
         active = False
@@ -221,7 +232,7 @@ class TrayController:
         """Everything the icon and the menu labels depend on."""
         if snap is None:
             return None
-        return (snap.state, snap.language, snap.auto_type)
+        return (snap.state, snap.language, snap.auto_type, snap.retry_available)
 
     def refresh_menu(self) -> bool:
         """Rebuild the menu model; True when something visible changed.
@@ -299,12 +310,31 @@ class TrayController:
                 "label": "Copy Last Output",
                 "on_activate": self.action_copy_last_output,
             },
-            {
-                "id": 6,
-                "label": "Quit Tray",
-                "on_activate": self.action_quit,
-            },
         ]
+        if snap.retry_available:
+            items.append(
+                {
+                    "id": 6,
+                    "label": "Retry last transcription",
+                    # Never race a live session (it owns mic + state file).
+                    "enabled": not snap.running,
+                    "on_activate": self.action_retry_transcription,
+                }
+            )
+        items.extend(
+            [
+                {
+                    "id": 7,
+                    "label": "Restart Service",
+                    "on_activate": self.action_restart_service,
+                },
+                {
+                    "id": 8,
+                    "label": "Quit Tray",
+                    "on_activate": self.action_quit,
+                },
+            ]
+        )
         return items
 
     # ------------------------------------------------------------ actions
@@ -395,6 +425,33 @@ class TrayController:
     def action_copy_last_output(self):
         logger.info("menu: copy last output")
         self._run_script(LAST_OUTPUT_SCRIPT)
+
+    def action_retry_transcription(self):
+        """The Retry item: re-run the kept failed recording through STT.
+
+        ``retry_transcription.sh`` (run detached) starts ``main.py --retry``,
+        which re-transcribes the audio saved when the previous session
+        failed - no new recording - and types/pastes the text as usual.
+        """
+        if self.snapshot.running:
+            logger.info("menu: retry ignored - a session is already active")
+            return
+        logger.info("menu: retry last transcription")
+        self._run_script(RETRY_SCRIPT)
+        self._after_action()
+
+    def action_restart_service(self):
+        """The Restart Service item: full restart of the whole stack.
+
+        ``restart_service.sh`` (run detached) stops any running STT session
+        - graceful, then hard kill if it is hung - clears the stale pid and
+        state files, and starts a fresh session in the current language.
+        The tray daemon then re-execs itself so the icon, menu and
+        statuses are rebuilt from the freshly started service.
+        """
+        logger.info("menu: restart service requested")
+        self._run_script(RESTART_SCRIPT)
+        self._after_action()
 
     def action_quit(self):
         logger.info("menu: quit requested")
