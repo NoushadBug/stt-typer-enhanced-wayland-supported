@@ -24,10 +24,5 @@ fi
 # Update the .env file
 sed -i "s/^AUTO_TYPE_ENABLED=.*/AUTO_TYPE_ENABLED=$NEW_VALUE/" "$ENV_FILE"
 
-# Show notification
-if command -v notify-send &> /dev/null; then
-    notify-send -i "audio-input-microphone" -t "3000" "STT Typer: Auto-type $MODE"
-fi
-
 echo "Auto-typing toggled to: $MODE"
 echo "Current AUTO_TYPE_ENABLED=$NEW_VALUE"

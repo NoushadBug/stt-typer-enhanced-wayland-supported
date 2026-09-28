@@ -234,8 +234,6 @@ By default, the app uses these models in order:
 - `gemini-3-flash-preview` (latest gen, preview)
 - `gemini-3.5-flash-lite` (stable, fastest and cheapest of 3.5)
 - `gemini-3.1-flash-lite` (stable, low cost)
-- `gemini-2.5-flash` (stable, balanced)
-- `gemini-2.5-flash-lite` (fast, cost-efficient)
 
 To use custom models:
 ```bash

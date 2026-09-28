@@ -24,11 +24,9 @@ fi
 if [ "$CURRENT_MODE" = "bengali" ]; then
     rm -f "$FLAG_FILE"
     NEW_MODE="english"
-    notify-send -t 500 -h "string:transient:1" "STT Typer" "Switched to English"
 else
     touch "$FLAG_FILE"
     NEW_MODE="bengali"
-    notify-send -t 500 -h "string:transient:1" "STT Typer" "Switched to Bengali"
 fi
 
 cd "$SCRIPT_DIR"

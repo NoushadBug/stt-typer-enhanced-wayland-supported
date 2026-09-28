@@ -87,8 +87,6 @@ class ModelManager:
         "gemini-3-flash-preview",  # Preview, latest gen
         "gemini-3.5-flash-lite",  # Stable, fastest and cheapest of 3.5
         "gemini-3.1-flash-lite",  # Stable, frontier-class at low cost
-        "gemini-2.5-flash",  # Stable, balanced price-performance
-        "gemini-2.5-flash-lite",  # Stable, ultra-fast, cost-efficient
     ]
 
     # Path to .env file for storing last used model
@@ -354,68 +352,62 @@ def check_and_set_mic_volume():
 
 
 def feedback(event: str, message: str = ""):
-    """Provide audio and visual feedback to user.
+    """Provide audio and visual feedback to the user.
 
     Args:
         event: One of 'start', 'stop', 'done', 'error'
-        message: Optional message to display in notification
+        message: Error detail, surfaced via the tray error state
     """
     global _last_event_was_error
     if event == "error":
         _last_event_was_error = True
         report_state(STATE_ERROR, detail=message[:80] if message else "")
+    # Desktop notifications only for outcomes: errors and final success.
+    # 'start'/'stop' are transient status cues and stay sound-only.
     notifications = {
-        "start": (
-            "stt: 🎙️ Recording Started",
-            "Speak now...",
-            "audio-input-microphone",
-            "device-added",
-        ),
-        "stop": (
-            "stt: ⏹️ Recording Stopped",
-            "Transcribing...",
-            "audio-x-generic",
-            "device-removed",
-        ),
         "done": (
             "stt: ✅ Text Typed",
             message[:100] if message else "Done!",
             "dialog-ok",
-            "message-new-instant",
         ),
         "error": (
             "stt: ❌ Error",
             message or "Something went wrong",
             "dialog-error",
-            "dialog-error",
         ),
     }
+    sounds = {
+        "start": "device-added",
+        "stop": "device-removed",
+        "done": "message-new-instant",
+        "error": "dialog-error",
+    }
 
-    title, body, icon, sound = notifications.get(
-        event, ("stt: STT Typer", message, "dialog-information", "bell")
-    )
-
-    # Visual notification via notify-send (auto-dismiss quickly, don't persist)
-    try:
-        subprocess.Popen(
-            [
-                "notify-send",
-                "-i",
-                icon,
-                "-t",
-                "500",
-                "-h",
-                "string:transient:1",
-                title,
-                body,
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except FileNotFoundError:
-        pass  # notify-send not installed, skip silently
+    entry = notifications.get(event)
+    if entry:
+        title, body, icon = entry
+        # Visual notification via notify-send (auto-dismiss quickly, don't persist)
+        try:
+            subprocess.Popen(
+                [
+                    "notify-send",
+                    "-i",
+                    icon,
+                    "-t",
+                    "500",
+                    "-h",
+                    "string:transient:1",
+                    title,
+                    body,
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            pass  # notify-send not installed, skip silently
 
     # Audio feedback via canberra-gtk-play (uses system sound theme)
+    sound = sounds.get(event, "bell")
     try:
         subprocess.Popen(
             ["canberra-gtk-play", "-i", sound],
