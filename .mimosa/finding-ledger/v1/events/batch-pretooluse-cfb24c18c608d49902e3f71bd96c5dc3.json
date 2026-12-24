@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "pretooluse-cfb24c18c608d49902e3f71bd96c5dc3",
+  "runId": null,
+  "runStatus": "completed",
+  "coverage": {
+    "status": "complete",
+    "reasons": []
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "PreToolUse"
+  },
+  "revision": null,
+  "diffHash": null,
+  "rulesVersion": null,
+  "sessionHash": "c79789424ad64615d998b5517643885021e82c4c21bb2ffb26064a9cb0cd2d14",
+  "reportRef": null,
+  "events": [
+    {
+      "eventId": "hook-8ec52b0540f12963b2d8ab8a64643669",
+      "findingId": "mimosa-ae86fec4da7fd8ae2bf51905",
+      "type": "finding_blocked",
+      "at": "2026-12-23T07:21:29.803Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/session.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 316,
+      "endLine": 316,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024"
+      },
+      "sequence": 0
+    }
+  ],
+  "observedFindingIds": [],
+  "verifiedFiles": [],
+  "recordedAt": "2026-12-23T07:21:30.244Z"
+}

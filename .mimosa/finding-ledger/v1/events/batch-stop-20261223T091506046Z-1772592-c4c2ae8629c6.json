@@ -1,0 +1,342 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261223T091506046Z-1772592-c4c2ae8629c6",
+  "runId": "20261223T091506046Z-1772592-c4c2ae8629c6",
+  "runStatus": "completed",
+  "coverage": {
+    "status": "complete",
+    "reasons": []
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "1bfb3c37db2b6eea7b380d252ecda52b7866d328",
+  "diffHash": "9f7ec3102be920c9d8bf01127eb96667185846f318ab8e5a366d2d17b9877371",
+  "rulesVersion": "unavailable",
+  "sessionHash": "c79789424ad64615d998b5517643885021e82c4c21bb2ffb26064a9cb0cd2d14",
+  "reportRef": ".mimosa/reports/task-review-sess_452947a5-ac79-4eee-b933-6a740b411624-20261223T091506046Z-1772592-c4c2ae8629c6.json",
+  "events": [
+    {
+      "eventId": "hook-c7998cfbe750d2f6a2f4fa5fe1bbe79d",
+      "findingId": "mimosa-81eb4382495d2c2af8904777",
+      "type": "finding_observed",
+      "at": "2026-12-23T07:14:40.665Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/gemini.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "02b3482fd5d2675a27c7ea2e4b76eb49e2738070d8a73d3401c3c4a363041dfc",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 104,
+      "endLine": 104,
+      "reasonCode": "advisory",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "02b3482fd5d2675a27c7ea2e4b76eb49e2738070d8a73d3401c3c4a363041dfc"
+      },
+      "sequence": 0
+    },
+    {
+      "eventId": "hook-4934f87035e7f12cd089c7a470f37224",
+      "findingId": "mimosa-20eb072b4a980416c207b608",
+      "type": "finding_blocked",
+      "at": "2026-12-23T07:15:22.965Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/inject.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 282,
+      "endLine": 282,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39"
+      },
+      "sequence": 1
+    },
+    {
+      "eventId": "hook-ae5ce1c30e8a8ea82a0fe61deb25b23b",
+      "findingId": "mimosa-20eb072b4a980416c207b608",
+      "type": "finding_blocked",
+      "at": "2026-12-23T07:17:31.650Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/inject.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 311,
+      "endLine": 311,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39"
+      },
+      "sequence": 2
+    },
+    {
+      "eventId": "hook-0abf916ad35f62a15cfbdec0f406d2f5",
+      "findingId": "mimosa-20eb072b4a980416c207b608",
+      "type": "finding_blocked",
+      "at": "2026-12-23T07:18:27.938Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/inject.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 275,
+      "endLine": 275,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39"
+      },
+      "sequence": 3
+    },
+    {
+      "eventId": "hook-cc9aaf05323109077bfc0cd8803ac3d3",
+      "findingId": "mimosa-20eb072b4a980416c207b608",
+      "type": "static_fix_verified",
+      "at": "2026-12-23T07:20:48.342Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/inject.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 275,
+      "endLine": 275,
+      "reasonCode": "static_rescan_passed",
+      "reportedToAgent": false,
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "evidenceHash": "5140021d2c759b87d8b7ff62cec3e42595f931102bea9f36bfb5f2ae71bacd39"
+      },
+      "sequence": 4
+    },
+    {
+      "eventId": "hook-8ec52b0540f12963b2d8ab8a64643669",
+      "findingId": "mimosa-ae86fec4da7fd8ae2bf51905",
+      "type": "finding_blocked",
+      "at": "2026-12-23T07:21:29.803Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/session.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 316,
+      "endLine": 316,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024"
+      },
+      "sequence": 5
+    },
+    {
+      "eventId": "hook-ab59e3aed842116ec5369861c0d3377f",
+      "findingId": "mimosa-ae86fec4da7fd8ae2bf51905",
+      "type": "static_fix_verified",
+      "at": "2026-12-23T07:22:42.165Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/session.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 316,
+      "endLine": 316,
+      "reasonCode": "static_rescan_passed",
+      "reportedToAgent": false,
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "evidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024"
+      },
+      "sequence": 6
+    },
+    {
+      "eventId": "hook-e011ae9c0eecb921d3ffad889f5de182",
+      "findingId": "mimosa-c315ef62148ffe69b286c380",
+      "type": "finding_blocked",
+      "at": "2026-12-23T09:00:37.699Z",
+      "identity": {
+        "projectRelativeFile": "rust/app/src-tauri/src/commands.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "4d55da6cdd589f724c7174c68ba515824b3f425894522363a449b882da5af464",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 240,
+      "endLine": 240,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "4d55da6cdd589f724c7174c68ba515824b3f425894522363a449b882da5af464"
+      },
+      "sequence": 7
+    },
+    {
+      "eventId": "hook-a3ae38e6467a303055c60c24918f7c56",
+      "findingId": "mimosa-c16354a96e87a629b33cd4b7",
+      "type": "finding_blocked",
+      "at": "2026-12-23T09:00:37.699Z",
+      "identity": {
+        "projectRelativeFile": "rust/app/src-tauri/src/commands.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "c91984099e3ebbbcff1edb15d17fd61508db453c2c4a5398fb0fe8106165a4e9",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 266,
+      "endLine": 266,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "c91984099e3ebbbcff1edb15d17fd61508db453c2c4a5398fb0fe8106165a4e9"
+      },
+      "sequence": 8
+    },
+    {
+      "eventId": "hook-363404ff07d17cc279950044a779f208",
+      "findingId": "mimosa-81eb4382495d2c2af8904777",
+      "type": "finding_observed",
+      "at": "2026-12-23T09:15:06.046Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/gemini.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "02b3482fd5d2675a27c7ea2e4b76eb49e2738070d8a73d3401c3c4a363041dfc",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 112,
+      "endLine": 112,
+      "reasonCode": "observe",
+      "reportedToAgent": false,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "02b3482fd5d2675a27c7ea2e4b76eb49e2738070d8a73d3401c3c4a363041dfc"
+      },
+      "sequence": 9
+    }
+  ],
+  "observedFindingIds": [
+    "mimosa-81eb4382495d2c2af8904777"
+  ],
+  "verifiedFiles": [
+    {
+      "file": "rust/crates/stt-core/src/lib.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/config.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/state.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/prompt.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/audio.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/feedback.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/provider.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/gemini.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/kilo.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/retry.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/inject.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-cli/src/main.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/crates/stt-core/src/session.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/app/src-tauri/src/lib.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "rust/app/src-tauri/src/tray.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-23T09:15:06.524Z"
+}

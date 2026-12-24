@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-23T16:00:10.352Z",
+  "sessionId": "sess_452947a5-ac79-4eee-b933-6a740b411624",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "/home/noushadbug/.zcode/cli/memories/projects/stt-typer-8b44df57f1196935/memory/stt-typer-rust-build-environment.md",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 4,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

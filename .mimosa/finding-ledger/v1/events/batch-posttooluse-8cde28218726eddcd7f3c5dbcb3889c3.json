@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "posttooluse-8cde28218726eddcd7f3c5dbcb3889c3",
+  "runId": null,
+  "runStatus": "completed",
+  "coverage": {
+    "status": "complete",
+    "reasons": []
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "PostToolUse"
+  },
+  "revision": null,
+  "diffHash": null,
+  "rulesVersion": null,
+  "sessionHash": "c79789424ad64615d998b5517643885021e82c4c21bb2ffb26064a9cb0cd2d14",
+  "reportRef": null,
+  "events": [
+    {
+      "eventId": "hook-ab59e3aed842116ec5369861c0d3377f",
+      "findingId": "mimosa-ae86fec4da7fd8ae2bf51905",
+      "type": "static_fix_verified",
+      "at": "2026-12-23T07:22:42.165Z",
+      "identity": {
+        "projectRelativeFile": "rust/crates/stt-core/src/session.rs",
+        "ruleId": "security",
+        "codeEvidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 316,
+      "endLine": 316,
+      "reasonCode": "static_rescan_passed",
+      "reportedToAgent": false,
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "evidenceHash": "8ae13d3853bc8cbd9972dd1fe055112a479c5c3da61e582283216e901dc53024"
+      },
+      "sequence": 0
+    }
+  ],
+  "observedFindingIds": [],
+  "verifiedFiles": [],
+  "recordedAt": "2026-12-23T07:22:42.596Z"
+}

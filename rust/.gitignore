@@ -1,0 +1,5 @@
+/target
+app/ui/node_modules/
+app/ui/dist/
+# State written by the Mimosa security scanner hook.
+.mimosa/

@@ -1,0 +1,1053 @@
+{
+  "schema_version": "mimosa-task-review/v2",
+  "run_id": "20261223T153400315Z-481602-b647dcd193d4",
+  "run_status": "inconclusive",
+  "errors": [
+    {
+      "stage": "supply-chain-check",
+      "target": ".",
+      "reason": "spawnSync /home/noushadbug/.nvm/versions/node/v24.13.0/bin/node ETIMEDOUT"
+    }
+  ],
+  "coverage": {
+    "schema_version": "mimosa-hook-coverage/v1",
+    "status": "partial",
+    "scope": "hook_observed_diff",
+    "baseline": {
+      "complete": false,
+      "captured_files": 58,
+      "candidate_limit": 5000,
+      "truncated": false,
+      "enumeration_error_count": 0,
+      "snapshot_error_count": 10,
+      "compensated_target_count": 17
+    },
+    "change_tracking": {
+      "touched_observed": 17,
+      "touched_retained": 17,
+      "truncated": false,
+      "bash_mutation": false,
+      "bash_discovered": 0,
+      "bash_discovery_limit": 80,
+      "bash_discovery_truncated": false
+    },
+    "candidates": {
+      "eligible_files": 17,
+      "selected_files": 17,
+      "limit": 20,
+      "truncated": false
+    },
+    "scanning": {
+      "required_files": 16,
+      "scanned_files": 16,
+      "skipped_files": 0,
+      "failed_files": 0,
+      "project_checks_required": 1,
+      "project_checks_completed": 0
+    },
+    "notification": {
+      "eligible_findings": 0,
+      "detailed_findings": 0,
+      "detail_limit": 3,
+      "truncated": false
+    },
+    "reason_counts": {
+      "baseline_partial": 1,
+      "project_check_failed": 1
+    },
+    "reasons": [
+      {
+        "code": "baseline_partial",
+        "stage": "baseline",
+        "target": ".",
+        "detail": "baseline capture had enumeration or snapshot errors",
+        "affects_completion": false
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "supply-chain-check",
+        "target": ".",
+        "detail": "spawnSync /home/noushadbug/.nvm/versions/node/v24.13.0/bin/node ETIMEDOUT",
+        "affects_completion": true
+      }
+    ],
+    "reasons_truncated": false
+  },
+  "generated_at": "2026-12-23T15:34:00.315Z",
+  "session_id": "sess_452947a5-ac79-4eee-b933-6a740b411624",
+  "target": ".",
+  "revision": "1bfb3c37db2b6eea7b380d252ecda52b7866d328",
+  "rules_version": "unavailable",
+  "diff_hash": "fa786376bc802d7ea84113aa1ad4aa303a4ad73e390655bd8dd90c14cc9188ff",
+  "diff": {
+    "algorithm": "sha256",
+    "changed_file_count": 17,
+    "changed_files": [
+      {
+        "file": "rust/app/build-in-docker.sh",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 33
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f8f71ee46f71c40aa26056373763621118e8f9bf3e5124fb2b0e012ca4c87247"
+      },
+      {
+        "file": "rust/app/src-tauri/Cargo.toml",
+        "ranges": [
+          {
+            "start": 2,
+            "end": 2
+          },
+          {
+            "start": 4,
+            "end": 6
+          },
+          {
+            "start": 9,
+            "end": 9
+          },
+          {
+            "start": 12,
+            "end": 12
+          },
+          {
+            "start": 15,
+            "end": 15
+          },
+          {
+            "start": 19,
+            "end": 23
+          },
+          {
+            "start": 25,
+            "end": 35
+          }
+        ],
+        "before_hash": "cde3ded47b672e831011131f0e43565d512afee68d1e1f24a6d0627428bd7f58",
+        "after_hash": "5bdb743c94579df6fa989bd3866cefa2fbe041a78215995a163f4af5cd6a32fe"
+      },
+      {
+        "file": "rust/app/src-tauri/src/actions.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 80
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "1031e167fbbcf2a42385aba42029cc4502fac741051bcfa325737b2612ecd240"
+      },
+      {
+        "file": "rust/app/src-tauri/src/cli.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 130
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "a79e22e1a1b4563587ac19e4db986e95c226b2fa12719bc409bd37141c4f2c1c"
+      },
+      {
+        "file": "rust/app/src-tauri/src/commands.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 113
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "81dd3cd11f3fda6cbc21fd75f4d65496fd8ed8ffee096b88bcc492b1ad2dc8f3"
+      },
+      {
+        "file": "rust/app/src-tauri/src/icons.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 83
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "7cc4ef8e75a6fdaf397e69481681262d9cb85bdc5ef21adb751f07d20a722a32"
+      },
+      {
+        "file": "rust/app/src-tauri/src/lib.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 6
+          },
+          {
+            "start": 8,
+            "end": 9
+          },
+          {
+            "start": 11,
+            "end": 15
+          },
+          {
+            "start": 17,
+            "end": 21
+          },
+          {
+            "start": 23,
+            "end": 26
+          },
+          {
+            "start": 29,
+            "end": 49
+          },
+          {
+            "start": 51,
+            "end": 64
+          },
+          {
+            "start": 66,
+            "end": 72
+          },
+          {
+            "start": 74,
+            "end": 79
+          },
+          {
+            "start": 81,
+            "end": 100
+          }
+        ],
+        "before_hash": "a2b82cdfdafa2ff35a3aace46b9f706029735391cd1bc20557573c31edbe1420",
+        "after_hash": "22abf2152ad5b896f57776dbb7e012f850301a5c5fda5ae53aa673399d721338"
+      },
+      {
+        "file": "rust/app/src-tauri/src/logging.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 43
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "af75398aadb40bdedb39458bd00bbf239b2051eb17f2bebcb730087c7f4cfce4"
+      },
+      {
+        "file": "rust/app/src-tauri/src/main.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 1
+          },
+          {
+            "start": 5,
+            "end": 5
+          }
+        ],
+        "before_hash": "0a49dbe44ba984f21a1698e66c9bc1de3b979f033ad7645633ff5f239928b959",
+        "after_hash": "fb11dee16d5e9f678a0ee23a7d5931a85529783fa8a5921d0304f3e53846d16c"
+      },
+      {
+        "file": "rust/app/src-tauri/src/model.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 423
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "7db484e5102997f6263a43ef8592b71c60f46c4c3ce7c196066e07c56c4d4342"
+      },
+      {
+        "file": "rust/app/src-tauri/src/selftest.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 178
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "a8d94697ff7a427eb7a2320127f16ace96f8d596bda345a8a9e467daf46ea1b6"
+      },
+      {
+        "file": "rust/app/src-tauri/src/settings.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 209
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "dc78b1ca4c03bc1aa09d0e64873eb31a593b492e67854985fbdd18ef835dac58"
+      },
+      {
+        "file": "rust/app/src-tauri/src/tray.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 2
+          },
+          {
+            "start": 4,
+            "end": 7
+          },
+          {
+            "start": 9,
+            "end": 11
+          },
+          {
+            "start": 13,
+            "end": 14
+          },
+          {
+            "start": 16,
+            "end": 20
+          },
+          {
+            "start": 22,
+            "end": 48
+          },
+          {
+            "start": 50,
+            "end": 50
+          },
+          {
+            "start": 52,
+            "end": 166
+          },
+          {
+            "start": 168,
+            "end": 198
+          },
+          {
+            "start": 200,
+            "end": 234
+          },
+          {
+            "start": 236,
+            "end": 236
+          },
+          {
+            "start": 238,
+            "end": 243
+          },
+          {
+            "start": 247,
+            "end": 272
+          },
+          {
+            "start": 274,
+            "end": 274
+          },
+          {
+            "start": 276,
+            "end": 284
+          }
+        ],
+        "before_hash": "dbeec74a51c28a393359145ed5e8751e9d6b42200b4435e069fb50d481fe4465",
+        "after_hash": "80c65fd9be6e7acf21154fd08981cdb56dd9ad9d1ca7a14a24aec5b8601afeb2"
+      },
+      {
+        "file": "rust/app/src-tauri/src/ui.rs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 50
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "e7163038a53c21e9cc07a5016d53f18d1cd24b68d2421e7da0dc20429f3fedad"
+      },
+      {
+        "file": "rust/app/ui/main.js",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 235
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "7766369194c75920355b29811ff270cb2df1adc39842f7751ff7c5df2f5261d4"
+      },
+      {
+        "file": "rust/gen-icons.py",
+        "ranges": [
+          {
+            "start": 2,
+            "end": 13
+          },
+          {
+            "start": 15,
+            "end": 15
+          },
+          {
+            "start": 17,
+            "end": 18
+          },
+          {
+            "start": 20,
+            "end": 20
+          },
+          {
+            "start": 22,
+            "end": 27
+          },
+          {
+            "start": 30,
+            "end": 70
+          }
+        ],
+        "before_hash": "4e11ef84b79b43789306f585bf9ec0b53804276d64d84d1b87da00a89ff4937f",
+        "after_hash": "f8f0e175727d0c1c91f2fa199a6e545616e9b02a8f0e8c7e50ad24bbf4093384"
+      },
+      {
+        "file": "rust/install-local.sh",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 55
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "df949dec0b9844e027fb4b1fd6b188b4d532bb63179e6dd17ffbe22c41a92be7"
+      }
+    ]
+  },
+  "timing": {
+    "started_at": "2026-12-23T15:33:57.235Z",
+    "completed_at": "2026-12-23T15:34:00.315Z",
+    "duration_ms": 3080,
+    "measurement": "hook_wall_clock"
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "model_calls": 0,
+    "measurement": "known-zero"
+  },
+  "telemetry": {
+    "schemaVersion": "mimosa-gate-telemetry/v1",
+    "profile": "gate",
+    "operation": "Stop",
+    "outcome": "partial/INCONCLUSIVE",
+    "latencyMs": 3080,
+    "peakMemoryBytes": 190361600,
+    "memoryMeasurement": "max-observed-process-rss",
+    "scannedFiles": 16,
+    "cache": {
+      "hits": 0,
+      "misses": 0,
+      "measurement": "not-applicable"
+    },
+    "denyCount": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "total": 0,
+      "modelCalls": 0,
+      "measurement": "known-zero"
+    }
+  },
+  "finding_count": 0,
+  "rewake_finding_count": 0,
+  "evidence_boundary": {
+    "scan": "candidate",
+    "static_fix_verification": "observed_static_only",
+    "runtime_verification": "not_performed"
+  },
+  "finding_events": [
+    {
+      "finding_id": "mimosa-94b11b85541d2d6de0e8972a",
+      "file": "rust/app/src-tauri/src/settings.rs",
+      "line": 149,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "硬编码凭据",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:06:28.486Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "905a9deeda348b07e3836724bc6e856688b126010bfe1f3cd5ed396a432b3f9e",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-6c4c88c68e797972c5894088",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 37,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:06:30.586Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "821a2b282f4e005fd1b07d62d3d0a6793165704b94e938a66729ba766e89fd78",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-94b11b85541d2d6de0e8972a",
+      "file": "rust/app/src-tauri/src/settings.rs",
+      "line": 149,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "硬编码凭据",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:07:58.036Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "905a9deeda348b07e3836724bc6e856688b126010bfe1f3cd5ed396a432b3f9e",
+        "candidate_before_evidence_hash": "905a9deeda348b07e3836724bc6e856688b126010bfe1f3cd5ed396a432b3f9e",
+        "post_change_evidence_hash_at_previous_location": "ff859fc4c9633d4e44e7700fe2c5da58f028c57f41373598466185d0ca586507",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-94b11b85541d2d6de0e8972a",
+      "file": "rust/app/src-tauri/src/settings.rs",
+      "line": 149,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "硬编码凭据",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:07:58.036Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "905a9deeda348b07e3836724bc6e856688b126010bfe1f3cd5ed396a432b3f9e",
+        "candidate_before_evidence_hash": "905a9deeda348b07e3836724bc6e856688b126010bfe1f3cd5ed396a432b3f9e",
+        "post_change_evidence_hash_at_previous_location": "ff859fc4c9633d4e44e7700fe2c5da58f028c57f41373598466185d0ca586507",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-06dfcd59e1f48d08706aa8e0",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 63,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:07:59.028Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "8dc5ab75c90a11d96e117bc6a94f1d918d17995d6df1478f6a0960952119e4d2",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-06dfcd59e1f48d08706aa8e0",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 93,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:08:37.835Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "8dc5ab75c90a11d96e117bc6a94f1d918d17995d6df1478f6a0960952119e4d2",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-9ee0a16c22a300e03d38ae31",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 47,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:09:23.318Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "5190e4909afe7df54e5ebb88f70bf23df180375f288f3cac08af6c46cacd824f",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-4d9ee3eb075ca51b42466da5",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 48,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:09:23.318Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "4bd5c1bba27405f045cad1825ace3ffef049be21807436300a319c8e8c83fdbd",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-5dc29bafb5fa9e54afacf8b5",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 49,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:09:23.318Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "6e49f09efebe518d46a5bec4838f76c50ff7f39a434bae85d25c33d4f8739410",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-eeb26f7bc6b33bb0af33b472",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 50,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:09:23.319Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "ab213c473a5270d0eca8150afb0eb480b66fc1ca10aca19b19d608906c252a25",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-bf41f1939a233bd9fc048e37",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 51,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-23T14:09:23.319Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "ef22c9ba6e1b38c91ef6a5ea3e788982507b60ca55565f36cfc45b206a0a8ef5",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-6c4c88c68e797972c5894088",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 37,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "821a2b282f4e005fd1b07d62d3d0a6793165704b94e938a66729ba766e89fd78",
+        "candidate_before_evidence_hash": "821a2b282f4e005fd1b07d62d3d0a6793165704b94e938a66729ba766e89fd78",
+        "post_change_evidence_hash_at_previous_location": "35817d49e0416b7c22421bb08cde25250ae09b59aedd1d2ebdee7f6c2b20616c",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-6c4c88c68e797972c5894088",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 37,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "821a2b282f4e005fd1b07d62d3d0a6793165704b94e938a66729ba766e89fd78",
+        "candidate_before_evidence_hash": "821a2b282f4e005fd1b07d62d3d0a6793165704b94e938a66729ba766e89fd78",
+        "post_change_evidence_hash_at_previous_location": "35817d49e0416b7c22421bb08cde25250ae09b59aedd1d2ebdee7f6c2b20616c",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-06dfcd59e1f48d08706aa8e0",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 93,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "8dc5ab75c90a11d96e117bc6a94f1d918d17995d6df1478f6a0960952119e4d2",
+        "candidate_before_evidence_hash": "8dc5ab75c90a11d96e117bc6a94f1d918d17995d6df1478f6a0960952119e4d2",
+        "post_change_evidence_hash_at_previous_location": "a12d24df1ae930b830b8c1b14831ecff670b5ace103ee048f705122d48f36a15",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-06dfcd59e1f48d08706aa8e0",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 93,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "8dc5ab75c90a11d96e117bc6a94f1d918d17995d6df1478f6a0960952119e4d2",
+        "candidate_before_evidence_hash": "8dc5ab75c90a11d96e117bc6a94f1d918d17995d6df1478f6a0960952119e4d2",
+        "post_change_evidence_hash_at_previous_location": "a12d24df1ae930b830b8c1b14831ecff670b5ace103ee048f705122d48f36a15",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-9ee0a16c22a300e03d38ae31",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 47,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "5190e4909afe7df54e5ebb88f70bf23df180375f288f3cac08af6c46cacd824f",
+        "candidate_before_evidence_hash": "5190e4909afe7df54e5ebb88f70bf23df180375f288f3cac08af6c46cacd824f",
+        "post_change_evidence_hash_at_previous_location": "2f38103050dc826f5dca7502fe4edd0db8f73275fc550b12f78f6875ab3a8e63",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-9ee0a16c22a300e03d38ae31",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 47,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "5190e4909afe7df54e5ebb88f70bf23df180375f288f3cac08af6c46cacd824f",
+        "candidate_before_evidence_hash": "5190e4909afe7df54e5ebb88f70bf23df180375f288f3cac08af6c46cacd824f",
+        "post_change_evidence_hash_at_previous_location": "2f38103050dc826f5dca7502fe4edd0db8f73275fc550b12f78f6875ab3a8e63",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-4d9ee3eb075ca51b42466da5",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 48,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "4bd5c1bba27405f045cad1825ace3ffef049be21807436300a319c8e8c83fdbd",
+        "candidate_before_evidence_hash": "4bd5c1bba27405f045cad1825ace3ffef049be21807436300a319c8e8c83fdbd",
+        "post_change_evidence_hash_at_previous_location": "cb2b1a15f79b2a6609dd2ef31ba2596499f1c6fc58bc34f1f48bbdc164f3a604",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-4d9ee3eb075ca51b42466da5",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 48,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "4bd5c1bba27405f045cad1825ace3ffef049be21807436300a319c8e8c83fdbd",
+        "candidate_before_evidence_hash": "4bd5c1bba27405f045cad1825ace3ffef049be21807436300a319c8e8c83fdbd",
+        "post_change_evidence_hash_at_previous_location": "cb2b1a15f79b2a6609dd2ef31ba2596499f1c6fc58bc34f1f48bbdc164f3a604",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-5dc29bafb5fa9e54afacf8b5",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 49,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "6e49f09efebe518d46a5bec4838f76c50ff7f39a434bae85d25c33d4f8739410",
+        "candidate_before_evidence_hash": "6e49f09efebe518d46a5bec4838f76c50ff7f39a434bae85d25c33d4f8739410",
+        "post_change_evidence_hash_at_previous_location": "66b99725f5352367991bd189932d2b364e527ec69678b54d1322127735ea2c3a",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-5dc29bafb5fa9e54afacf8b5",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 49,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "6e49f09efebe518d46a5bec4838f76c50ff7f39a434bae85d25c33d4f8739410",
+        "candidate_before_evidence_hash": "6e49f09efebe518d46a5bec4838f76c50ff7f39a434bae85d25c33d4f8739410",
+        "post_change_evidence_hash_at_previous_location": "66b99725f5352367991bd189932d2b364e527ec69678b54d1322127735ea2c3a",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-eeb26f7bc6b33bb0af33b472",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 50,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "ab213c473a5270d0eca8150afb0eb480b66fc1ca10aca19b19d608906c252a25",
+        "candidate_before_evidence_hash": "ab213c473a5270d0eca8150afb0eb480b66fc1ca10aca19b19d608906c252a25",
+        "post_change_evidence_hash_at_previous_location": "f6281de1ab89296329afa5af7cdc5083c6fab3ed27ab2a17b4d82ebc66384f45",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-eeb26f7bc6b33bb0af33b472",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 50,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "ab213c473a5270d0eca8150afb0eb480b66fc1ca10aca19b19d608906c252a25",
+        "candidate_before_evidence_hash": "ab213c473a5270d0eca8150afb0eb480b66fc1ca10aca19b19d608906c252a25",
+        "post_change_evidence_hash_at_previous_location": "f6281de1ab89296329afa5af7cdc5083c6fab3ed27ab2a17b4d82ebc66384f45",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-bf41f1939a233bd9fc048e37",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 51,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "ef22c9ba6e1b38c91ef6a5ea3e788982507b60ca55565f36cfc45b206a0a8ef5",
+        "candidate_before_evidence_hash": "ef22c9ba6e1b38c91ef6a5ea3e788982507b60ca55565f36cfc45b206a0a8ef5",
+        "post_change_evidence_hash_at_previous_location": "df3982fd610173599241fca93c7c866683f58f541eced1c2098102145477164c",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-bf41f1939a233bd9fc048e37",
+      "file": "rust/app/src-tauri/src/cli.rs",
+      "line": 51,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-23T14:10:51.756Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "ef22c9ba6e1b38c91ef6a5ea3e788982507b60ca55565f36cfc45b206a0a8ef5",
+        "candidate_before_evidence_hash": "ef22c9ba6e1b38c91ef6a5ea3e788982507b60ca55565f36cfc45b206a0a8ef5",
+        "post_change_evidence_hash_at_previous_location": "df3982fd610173599241fca93c7c866683f58f541eced1c2098102145477164c",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    }
+  ],
+  "findings": [],
+  "artifacts": {
+    "immutable_report": ".mimosa/reports/task-review-sess_452947a5-ac79-4eee-b933-6a740b411624-20261223T153400315Z-481602-b647dcd193d4.json",
+    "latest_report": ".mimosa/reports/task-review-sess_452947a5-ac79-4eee-b933-6a740b411624.json",
+    "history_summary": ".mimosa/history/run-20261223T153400315Z-481602-b647dcd193d4.json"
+  }
+}

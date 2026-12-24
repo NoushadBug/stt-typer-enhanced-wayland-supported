@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["crates/stt-core", "crates/stt-cli"]
+exclude = ["app/src-tauri"]  # the tray has its own lockfile: rust/app/build-in-docker.sh
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+authors = ["Noushad Bhuiyan"]
+license = "MIT"
+
+[workspace.dependencies]
+stt-core = { path = "crates/stt-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+anyhow = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+async-trait = "0.1"
+base64 = "0.22"
+rand = "0.8"
+log = "0.4"
+env_logger = "0.10"
+dirs = "5"
+hound = "3.5"
+cpal = "0.15"
+arboard = "3"
+notify-rust = "4"
+signal-hook = "0.3"
+libc = "0.2"
+
+[profile.release]
+lto = true
+strip = true

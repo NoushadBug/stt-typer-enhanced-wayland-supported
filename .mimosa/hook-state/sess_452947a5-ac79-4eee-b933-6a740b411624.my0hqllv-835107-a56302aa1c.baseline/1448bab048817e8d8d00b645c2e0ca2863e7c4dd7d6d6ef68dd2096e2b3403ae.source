@@ -1,0 +1,454 @@
+//! Transcription provider abstraction and the fallback chain.
+//!
+//! The chain tries the Kilo Gateway first (`kilo-auto/free`, best-effort),
+//! then the Gemini key×model rotation — the reverse-engineered port of
+//! `transcribe_audio()` (main.py:879) with the provider boundary made
+//! explicit so tests can mock it.
+
+use std::path::Path;
+
+use crate::gemini::{GeminiBackend, GeminiRotation};
+use async_trait::async_trait;
+
+/// Why one transcription attempt failed. The variants drive rotation:
+/// what gets marked failed and whether the chain continues.
+#[derive(Debug, thiserror::Error, PartialEq, Eq, Clone)]
+pub enum TranscribeError {
+    /// Key rejected (invalid/expired). Mark only the key.
+    #[error("authentication rejected")]
+    Auth,
+    /// 429 / quota / forbidden — transient. Mark key and model.
+    #[error("rate limited")]
+    RateLimited,
+    /// Model is retired (404) — lesson from the Python `LAST_USED_MODEL`
+    /// 404 deadlock: rotate to the next model, never abort. Mark model only.
+    #[error("model not found (retired?)")]
+    ModelNotFound,
+    /// Model cannot handle this request (e.g. no audio input modality).
+    /// Mark model only — the key and request shape are fine.
+    #[error("model cannot handle this request")]
+    Capability,
+    /// 5xx / overloaded / network. Mark key and model.
+    #[error("transient server error")]
+    Server,
+    /// Everything else — do not retry this provider.
+    #[error("{0}")]
+    Fatal(String),
+}
+
+/// Classify an HTTP error response, porting the marker lists from
+/// `transcribe_audio()` (main.py:970) and `is_model_capability_error()`
+/// (main.py:864).
+pub fn classify(status: u16, body: &str) -> TranscribeError {
+    let lower = body.to_lowercase();
+    let snippet = if body.len() > 120 { &body[..120] } else { body };
+    match status {
+        401 => return TranscribeError::Auth,
+        403 | 429 => return TranscribeError::RateLimited,
+        404 => return TranscribeError::ModelNotFound,
+        500..=599 => return TranscribeError::Server,
+        _ => {}
+    }
+    if [
+        "modality",
+        "not enabled for this model",
+        "not supported for this model",
+    ]
+    .iter()
+    .any(|m| lower.contains(m))
+    {
+        return TranscribeError::Capability;
+    }
+    if [
+        "rate limit",
+        "quota",
+        "overloaded",
+        "timeout",
+        "resource_exhausted",
+    ]
+    .iter()
+    .any(|m| lower.contains(m))
+    {
+        return TranscribeError::Server;
+    }
+    if lower.contains("api key") && (lower.contains("invalid") || lower.contains("not valid")) {
+        return TranscribeError::Auth;
+    }
+    TranscribeError::Fatal(snippet.to_string())
+}
+
+/// Anything that can turn a WAV into text.
+#[async_trait]
+pub trait TranscriptionProvider: Send + Sync {
+    fn name(&self) -> &'static str;
+    async fn transcribe(&self, wav: &Path, prompt: &str) -> Result<String, TranscribeError>;
+}
+
+/// What succeeded, so the session knows which model to persist.
+#[derive(Debug)]
+pub enum ChainSuccess {
+    Kilo(String),
+    Gemini { text: String, model: String },
+}
+
+/// Chain exhausted: everything failed. `attempts` is the log for the tray
+/// detail field and /tmp/stt_typer.log.
+#[derive(Debug)]
+pub struct ChainFailure {
+    pub message: String,
+    pub attempts: Vec<String>,
+}
+
+impl std::fmt::Display for ChainFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.message, self.attempts.join("; "))
+    }
+}
+
+/// Run the full transcription chain over `wav`.
+///
+/// Kilo (when given) is tried once — it is a free best-effort tier, so any
+/// error simply moves the chain on. Gemini then rotates keys×models like
+/// `transcribe_audio()`: retryable errors fail both, capability/404 errors
+/// fail only the model, auth fails only the key; failed sets reset when
+/// exhausted, allowing up to two full rotations.
+pub async fn transcribe_with_chain(
+    kilo: Option<&dyn TranscriptionProvider>,
+    gemini: &mut GeminiRotation,
+    gemini_backend: &dyn GeminiBackend,
+    wav: &Path,
+    prompt: &str,
+) -> Result<ChainSuccess, ChainFailure> {
+    let mut attempts: Vec<String> = Vec::new();
+
+    if let Some(kilo) = kilo {
+        log::info!("chain: trying {} first", kilo.name());
+        match kilo.transcribe(wav, prompt).await {
+            Ok(text) if !text.trim().is_empty() => {
+                log::info!("chain: {} transcribed", kilo.name());
+                return Ok(ChainSuccess::Kilo(text));
+            }
+            Ok(_) => attempts.push("kilo: empty response".into()),
+            Err(e) => attempts.push(format!("kilo: {e}")),
+        }
+        log::info!("chain: {} failed, falling back to Gemini", kilo.name());
+    }
+
+    let mut attempt_count = 0usize;
+    let max_attempts = (gemini.total_combinations().max(1)) * 2;
+    while attempt_count < max_attempts {
+        let Some((key, model)) = gemini.next_attempt() else {
+            break;
+        };
+        attempt_count += 1;
+        log::info!("chain: attempt {attempt_count}/{max_attempts} with model '{model}'");
+        match gemini_backend.call(&key, &model, wav, prompt).await {
+            Ok(text) if !text.trim().is_empty() => {
+                gemini.mark_success(&key, &model);
+                return Ok(ChainSuccess::Gemini { text, model });
+            }
+            Ok(_) => {
+                attempts.push(format!("{model}: no transcription received"));
+                return Err(ChainFailure {
+                    message: "No transcription received".into(),
+                    attempts,
+                });
+            }
+            Err(e) => {
+                log::warn!("chain: {model} failed: {e}");
+                attempts.push(format!("{model}: {e}"));
+                match e {
+                    TranscribeError::RateLimited | TranscribeError::Server => {
+                        gemini.mark_key_and_model_failed(&key, &model);
+                        if gemini.remaining_keys() > 0 && gemini.remaining_models() > 0 {
+                            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                            continue;
+                        }
+                        break;
+                    }
+                    TranscribeError::ModelNotFound | TranscribeError::Capability => {
+                        gemini.mark_model_failed(&model);
+                        if gemini.remaining_models() > 0 {
+                            continue;
+                        }
+                        break;
+                    }
+                    TranscribeError::Auth => {
+                        gemini.mark_key_failed(&key);
+                        if gemini.remaining_keys() > 0 {
+                            continue;
+                        }
+                        break;
+                    }
+                    TranscribeError::Fatal(m) => {
+                        return Err(ChainFailure {
+                            message: format!("API error: {m}"),
+                            attempts,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    Err(ChainFailure {
+        message: format!(
+            "transcription failed after {attempt_count} attempt(s); remaining: {} key(s), {} model(s)",
+            gemini.remaining_keys(),
+            gemini.remaining_models()
+        ),
+        attempts,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gemini::GeminiRotation;
+    use async_trait::async_trait;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    #[test]
+    fn auth_errors() {
+        assert_eq!(classify(401, "bad"), TranscribeError::Auth);
+        assert_eq!(
+            classify(400, "API key not valid. Please pass a valid API key."),
+            TranscribeError::Auth
+        );
+    }
+
+    #[test]
+    fn rate_limit_errors() {
+        assert_eq!(classify(429, "quota"), TranscribeError::RateLimited);
+        assert_eq!(classify(403, "forbidden"), TranscribeError::RateLimited);
+        assert_eq!(
+            classify(400, "RESOURCE_EXHAUSTED quota exceeded"),
+            TranscribeError::Server
+        );
+    }
+
+    #[test]
+    fn retired_model_404_rotates_instead_of_aborting() {
+        // The gemini-2.5-pro lesson: 404 = rotate, not abort.
+        assert_eq!(
+            classify(404, "model not found"),
+            TranscribeError::ModelNotFound
+        );
+    }
+
+    #[test]
+    fn capability_errors_mark_model_only() {
+        for body in [
+            "Input modality is not enabled for this model",
+            "audio modality not supported",
+        ] {
+            assert_eq!(classify(400, body), TranscribeError::Capability);
+        }
+    }
+
+    #[test]
+    fn server_errors() {
+        assert_eq!(classify(500, "internal"), TranscribeError::Server);
+        assert_eq!(classify(503, "overloaded"), TranscribeError::Server);
+        assert_eq!(classify(529, "overloaded"), TranscribeError::Server);
+    }
+
+    #[test]
+    fn unknown_errors_are_fatal() {
+        assert_eq!(
+            classify(400, "request body is malformed"),
+            TranscribeError::Fatal("request body is malformed".into())
+        );
+    }
+
+    // ---------------------------------------------------- chain (mocked)
+
+    struct MockKilo {
+        result: Option<Result<String, TranscribeError>>,
+        calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl TranscriptionProvider for MockKilo {
+        fn name(&self) -> &'static str {
+            "mock-kilo"
+        }
+        async fn transcribe(&self, _wav: &Path, _prompt: &str) -> Result<String, TranscribeError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            match &self.result {
+                Some(Ok(text)) => Ok(text.clone()),
+                Some(Err(e)) => Err(e.clone()),
+                None => Err(TranscribeError::Fatal("mock not configured".into())),
+            }
+        }
+    }
+
+    /// GeminiBackend mock: pops scripted outcomes; the default result is
+    /// success so queues only need the failing prefix.
+    struct MockGemini {
+        queue: Mutex<Vec<TranscribeError>>,
+        calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl crate::gemini::GeminiBackend for MockGemini {
+        async fn call(
+            &self,
+            _key: &str,
+            _model: &str,
+            _wav: &Path,
+            _prompt: &str,
+        ) -> Result<String, TranscribeError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let mut queue = self.queue.lock().unwrap();
+            if let Some(err) = queue.pop() {
+                return Err(err);
+            }
+            Ok(format!("gemini-text-{}", self.calls.load(Ordering::SeqCst)))
+        }
+    }
+
+    fn dummy_wav() -> PathBuf {
+        PathBuf::from("/tmp/does-not-matter-mocks-never-read-it.wav")
+    }
+
+    fn rotation() -> GeminiRotation {
+        GeminiRotation::new(
+            vec!["k1".into(), "k2".into()],
+            vec!["m1".into(), "m2".into()],
+            None,
+        )
+    }
+
+    #[tokio::test]
+    async fn kilo_success_skips_gemini_entirely() {
+        let kilo = MockKilo {
+            result: Some(Ok("kilo transcription".into())),
+            calls: AtomicUsize::new(0),
+        };
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(Some(&kilo), &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        assert!(matches!(out, ChainSuccess::Kilo(ref t) if t == "kilo transcription"));
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn kilo_failure_falls_back_to_gemini() {
+        let kilo = MockKilo {
+            result: Some(Err(TranscribeError::Auth)), // keyless 401 — expected
+            calls: AtomicUsize::new(0),
+        };
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(Some(&kilo), &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        match out {
+            ChainSuccess::Gemini { text, model } => {
+                assert!(text.starts_with("gemini-text"));
+                assert_eq!(model, "m1");
+            }
+            other => panic!("expected Gemini success, got {other:?}"),
+        }
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn no_kilo_goes_straight_to_gemini() {
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        assert!(matches!(out, ChainSuccess::Gemini { .. }));
+    }
+
+    #[tokio::test]
+    async fn capability_error_rotates_model_not_key() {
+        // m1 rejects audio (capability), m2 works.
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![TranscribeError::Capability]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        match out {
+            ChainSuccess::Gemini { model, .. } => assert_eq!(model, "m2"),
+            other => panic!("expected Gemini success, got {other:?}"),
+        }
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 2);
+        // The key survived — capability failures never mark keys.
+        assert_eq!(rot.remaining_keys(), 2);
+    }
+
+    #[tokio::test]
+    async fn retired_model_404_rotates_to_next_model() {
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![TranscribeError::ModelNotFound]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        match out {
+            ChainSuccess::Gemini { model, .. } => assert_eq!(model, "m2"),
+            other => panic!("expected Gemini success, got {other:?}"),
+        }
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn exhausted_chain_reports_failure_with_attempt_log() {
+        // Always rate-limited: each attempt burns one key AND one model
+        // (Python semantics), so 2 keys × 2 models exhausts in 2 attempts
+        // — the recording is then kept for the tray's Retry. max_attempts
+        // (combinations × 2) is headroom, never reached in the all-fail case.
+        let gemini = MockGemini {
+            queue: Mutex::new(std::iter::repeat_n(TranscribeError::RateLimited, 16).collect()),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let failure = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap_err();
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 2);
+        assert_eq!(failure.attempts.len(), 2);
+        assert!(failure.message.contains("failed after 2"));
+        assert!(failure.message.contains("0 key(s)"));
+    }
+
+    #[tokio::test]
+    async fn auth_failure_rotates_key() {
+        // First key is dead (auth), second works.
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![TranscribeError::Auth]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        assert!(matches!(out, ChainSuccess::Gemini { .. }));
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 2);
+        // Exactly one key was marked failed; the model survived.
+        assert_eq!(rot.remaining_keys(), 1);
+        assert_eq!(rot.remaining_models(), 2);
+    }
+}

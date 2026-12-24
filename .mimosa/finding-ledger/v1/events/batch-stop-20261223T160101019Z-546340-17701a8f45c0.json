@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261223T160101019Z-546340-17701a8f45c0",
+  "runId": "20261223T160101019Z-546340-17701a8f45c0",
+  "runStatus": "completed",
+  "coverage": {
+    "status": "complete",
+    "reasons": [
+      {
+        "code": "baseline_partial",
+        "stage": "baseline",
+        "target": ".",
+        "detail": "baseline capture had enumeration or snapshot errors",
+        "affectsCompletion": false
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "1bfb3c37db2b6eea7b380d252ecda52b7866d328",
+  "diffHash": "8d14b7988800744fa508620cc89d1d8911ca0da58dbd9e3357a38bd218afe335",
+  "rulesVersion": "unavailable",
+  "sessionHash": "c79789424ad64615d998b5517643885021e82c4c21bb2ffb26064a9cb0cd2d14",
+  "reportRef": ".mimosa/reports/task-review-sess_452947a5-ac79-4eee-b933-6a740b411624-20261223T160101019Z-546340-17701a8f45c0.json",
+  "events": [],
+  "observedFindingIds": [],
+  "verifiedFiles": [
+    {
+      "file": "rust/app/smoke-test/run.sh",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-23T16:01:01.452Z"
+}

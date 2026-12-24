@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>stt-typer settings</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div>
+        <h1>stt-typer</h1>
+        <p class="sub">Voice dictation</p>
+      </div>
+      <div class="status">
+        <span id="phase" class="pill" data-phase="idle">…</span>
+        <span id="status-line" class="muted"></span>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="row">
+        <button id="toggle" class="primary">Start recording</button>
+        <button id="copy-last">Copy last output</button>
+        <button id="retry" hidden>Retry last transcription</button>
+      </div>
+      <p id="detail" class="warning" hidden></p>
+      <p id="cli-warning" class="warning" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Custom instructions</h2>
+      <p class="help">
+        Appended to every transcription request and applied with priority over the
+        built-in rules — in English and in Bengali. Leave empty for the default behaviour.
+      </p>
+      <textarea id="custom-instructions" rows="5" spellcheck="false"
+        placeholder="e.g. Always address me as Sir"></textarea>
+      <div class="meta muted"><span id="instruction-count">0</span> / <span id="instruction-max"></span> characters</div>
+      <div class="examples">
+        <span class="muted">Examples</span>
+        <button class="chip" data-example="Always address me as Sir">Always address me as Sir</button>
+        <button class="chip" data-example="Respond in bullet points only">Bullet points only</button>
+        <button class="chip" data-example="Use a formal tone">Formal tone</button>
+        <button class="chip" data-example="Never add list formatting">No list formatting</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Providers</h2>
+      <fieldset>
+        <legend>Kilo Gateway <span class="muted">— tried first</span></legend>
+        <label class="check">
+          <input type="checkbox" id="kilo-enabled" />
+          Use Kilo free models before Gemini
+        </label>
+        <div class="field">
+          <label for="kilo-key">API key <span class="muted">(optional)</span></label>
+          <input id="kilo-key" type="password" autocomplete="off" spellcheck="false"
+            placeholder="Leave empty to try without a key" />
+        </div>
+        <div class="field">
+          <label for="kilo-model">Model</label>
+          <input id="kilo-model" type="text" spellcheck="false" />
+        </div>
+        <p class="warning">
+          Free Kilo models may be routed through third-party providers that log their
+          inputs. Avoid dictating anything sensitive while Kilo is enabled.
+        </p>
+      </fieldset>
+      <fieldset>
+        <legend>Gemini <span class="muted">— fallback</span></legend>
+        <div class="field">
+          <span class="label">API keys <span class="muted">(one per entry; a random one is used for each request)</span></span>
+          <div id="gemini-keys" class="keys"></div>
+          <button id="add-key" class="ghost">Add key</button>
+        </div>
+        <div class="field">
+          <label for="gemini-models">Models <span class="muted">(one per line, tried in order)</span></label>
+          <textarea id="gemini-models" rows="5" spellcheck="false"></textarea>
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="card">
+      <h2>General</h2>
+      <div class="field">
+        <span class="label">Language</span>
+        <div class="radios">
+          <label><input type="radio" name="language" value="en" /> English</label>
+          <label><input type="radio" name="language" value="bn" /> বাংলা (Bengali)</label>
+        </div>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="auto-type" />
+        Type into the focused window <span class="muted">(off: copy to the clipboard only)</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="autostart" />
+        Start the tray when I log in
+      </label>
+      <div class="field">
+        <span class="label">Hotkey</span>
+        <p class="help">
+          On Wayland, apps cannot register global shortcuts. Add a custom shortcut in
+          <em>Settings → Keyboard → Custom Shortcuts</em> that runs <code>stt-typer toggle</code>.
+          The same command works from a terminal. Changes here apply to the next recording.
+        </p>
+      </div>
+    </section>
+
+    <footer class="bottom">
+      <span id="config-path" class="muted small"></span>
+      <span id="save-state" class="muted" role="status"></span>
+      <button id="quit" class="ghost">Quit tray</button>
+      <button id="save" class="primary">Save</button>
+    </footer>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>
