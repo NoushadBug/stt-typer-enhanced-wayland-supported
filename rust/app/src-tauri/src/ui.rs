@@ -10,9 +10,9 @@ use tauri::{
 pub const WINDOW: &str = "settings";
 pub const POPUP_WINDOW: &str = "popup";
 
-const POPUP_WIDTH: f64 = 340.0;
-const POPUP_HEIGHT: f64 = 114.0;
-const POPUP_TOP_MARGIN: i32 = 28;
+const POPUP_WIDTH: f64 = 320.0;
+const POPUP_HEIGHT: f64 = 96.0;
+const POPUP_TOP_MARGIN: i32 = 24;
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(WINDOW) {

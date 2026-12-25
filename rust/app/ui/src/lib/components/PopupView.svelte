@@ -203,10 +203,7 @@
       </div>
 
       <div class="listening-bar">
-        <div class="listening-left">
-          <span class="listening-label">{listeningLabel}</span>
-          <span class="shortcut-hint mono">Super+Shift+D</span>
-        </div>
+        <span class="listening-label">{listeningLabel}</span>
 
         <button
           type="button"
@@ -254,11 +251,11 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 10px 12px;
+    padding: 8px 11px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
   }
 
   .top-row {
@@ -337,7 +334,7 @@
 
   .subtitle {
     margin: 0;
-    font-size: 11px;
+    font-size: 10px;
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -384,30 +381,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     background: #0e1018;
     border: 1px solid #272b3e;
-    border-radius: 9px;
-    padding: 6px 8px 6px 12px;
-  }
-
-  .listening-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
+    border-radius: 8px;
+    padding: 4px 6px 4px 10px;
   }
 
   .listening-label {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--text-primary);
-  }
-
-  .shortcut-hint {
-    font-size: 10.5px;
-    color: var(--text-muted);
-    white-space: nowrap;
   }
 
   .control-btn {
