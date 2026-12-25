@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, reportFrontendError } from '../tauri';
   import type { Status } from '../types';
-  import StrandsWave from './StrandsWave.svelte';
+  import VoiceGlowHost from './VoiceGlowHost.svelte';
 
   const DEFAULT_STATUS: Status = {
     phase: 'recording',
@@ -131,8 +131,19 @@
     </div>
 
     <div class="wave-bar">
-      <StrandsWave phase={status.phase} />
-      <span class="shortcut-hint mono">{hintText}</span>
+      <VoiceGlowHost phase={status.phase} />
+      <div class="wave-overlay">
+        <span class="wave-label">
+          {status.phase === 'recording'
+            ? 'Listening…'
+            : status.phase === 'transcribing'
+              ? 'Processing…'
+              : status.phase === 'typing'
+                ? 'Typing…'
+                : 'Ready'}
+        </span>
+        <span class="shortcut-hint mono">{hintText}</span>
+      </div>
     </div>
 
     <div class="bottom-row">
@@ -317,14 +328,26 @@
   }
 
   .wave-bar {
+    position: relative;
+    border-radius: 10px;
+  }
+
+  .wave-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    background: #10121b;
-    border: 1px solid #262a3c;
-    border-radius: 10px;
-    padding: 6px 12px;
+    padding: 0 14px;
+  }
+
+  .wave-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
   }
 
   .shortcut-hint {

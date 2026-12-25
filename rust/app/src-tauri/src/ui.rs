@@ -38,6 +38,7 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
         position_popup_top_center(app, &window);
         window.show()?;
+        let _ = window.set_always_on_top(true);
         return Ok(());
     }
     let window = WebviewWindowBuilder::new(
@@ -55,6 +56,7 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     .focused(false)
     .build()?;
     position_popup_top_center(app, &window);
+    let _ = window.set_always_on_top(true);
     hide_on_close(&window);
     Ok(())
 }
