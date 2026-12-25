@@ -94,6 +94,16 @@ pub fn quit_tray(app: AppHandle) {
     actions::quit(&app);
 }
 
+#[tauri::command]
+pub fn open_settings(app: AppHandle) -> Result<(), String> {
+    crate::ui::open(&app).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn hide_popup(app: AppHandle) {
+    crate::ui::hide_popup(&app);
+}
+
 /// The page announces itself; the reply tells it whether to run its
 /// self-test (only under `--selftest`).
 #[tauri::command]

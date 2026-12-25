@@ -58,6 +58,8 @@ export const api = {
   setAutoTyping: (enabled: boolean) =>
     tauriCore().invoke<void>('set_auto_typing', { enabled }),
   quitTray: () => tauriCore().invoke<void>('quit_tray'),
+  openSettings: () => tauriCore().invoke<void>('open_settings'),
+  hidePopup: () => tauriCore().invoke<void>('hide_popup'),
   frontendReady: () => tauriCore().invoke<boolean>('frontend_ready'),
   selftestReport: (ok: boolean, message: string) =>
     tauriCore().invoke<void>('selftest_report', { ok, message }),

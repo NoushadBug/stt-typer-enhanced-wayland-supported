@@ -211,7 +211,14 @@ pub fn watch(app: AppHandle) {
                 log::debug!("could not notify the settings window: {error}");
             }
             let updated = view.clone();
-            on_main(&app, move |app| update_menu(app, &updated));
+            on_main(&app, move |app| {
+                update_menu(app, &updated);
+                if updated.phase == crate::model::Phase::Idle {
+                    ui::hide_popup(app);
+                } else if let Err(error) = ui::open_popup(app) {
+                    log::error!("could not open the recording popup: {error}");
+                }
+            });
         }
 
         // The icon changes whenever the view does — including to a static

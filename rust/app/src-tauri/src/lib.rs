@@ -74,6 +74,8 @@ pub fn run() {
             commands::set_auto_typing,
             commands::restart_tray,
             commands::quit_tray,
+            commands::open_settings,
+            commands::hide_popup,
             commands::frontend_ready,
             commands::frontend_error,
             commands::selftest_report,

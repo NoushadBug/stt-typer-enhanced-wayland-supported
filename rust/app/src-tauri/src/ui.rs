@@ -1,12 +1,18 @@
-//! The settings window: a local page (ui/) that calls the commands in
-//! commands.rs. It is created the first time it is opened and only hidden
-//! when closed, so it reopens at once.
+//! The settings and recording popup windows: local pages (`ui/dist`) that
+//! talk to `commands.rs`. Both are created lazily and hidden on close so they
+//! reopen immediately without reloading WebKitGTK.
 
 use tauri::{
-    AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent, Wry,
 };
 
 pub const WINDOW: &str = "settings";
+pub const POPUP_WINDOW: &str = "popup";
+
+const POPUP_WIDTH: f64 = 440.0;
+const POPUP_HEIGHT: f64 = 200.0;
+const POPUP_TOP_MARGIN: i32 = 36;
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(WINDOW) {
@@ -26,6 +32,53 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Show the floating always-on-top recording popup without stealing focus
+/// from the user's active application.
+pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
+        position_popup_top_center(app, &window);
+        window.show()?;
+        return Ok(());
+    }
+    let window = WebviewWindowBuilder::new(
+        app,
+        POPUP_WINDOW,
+        WebviewUrl::App("index.html?view=popup".into()),
+    )
+    .title("stt-typer")
+    .inner_size(POPUP_WIDTH, POPUP_HEIGHT)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .build()?;
+    position_popup_top_center(app, &window);
+    hide_on_close(&window);
+    Ok(())
+}
+
+pub fn hide_popup(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
+        if let Err(error) = window.hide() {
+            log::error!("could not hide the recording popup: {error}");
+        }
+    }
+}
+
+fn position_popup_top_center(app: &AppHandle, window: &WebviewWindow<Wry>) {
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let size = monitor.size();
+        let pos = monitor.position();
+        let scale = monitor.scale_factor();
+        let popup_px_w = (POPUP_WIDTH * scale) as i32;
+        let x = pos.x + (size.width as i32 - popup_px_w) / 2;
+        let y = pos.y + (POPUP_TOP_MARGIN as f64 * scale) as i32;
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
 /// The same page, never shown, for `--selftest`.
 pub fn open_hidden(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
@@ -43,7 +96,7 @@ fn hide_on_close(window: &WebviewWindow<Wry>) {
             // Keep the page around; closing only hides it.
             api.prevent_close();
             if let Err(error) = hidden.hide() {
-                log::error!("could not hide the settings window: {error}");
+                log::error!("could not hide window: {error}");
             }
         }
     });

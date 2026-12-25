@@ -47,6 +47,12 @@ body {
   user-select: none;
 }
 
+html.popup-mode,
+html.popup-mode body {
+  background: transparent;
+  overflow: hidden;
+}
+
 button,
 input,
 textarea {
