@@ -203,7 +203,7 @@
     position: relative;
     width: 100%;
     height: 100%;
-    border-radius: 20px;
+    border-radius: 12px;
     overflow: hidden;
   }
 
@@ -212,23 +212,23 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 0 12px;
+    padding: 0 8px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
 
   .left-info {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 6px;
     min-width: 0;
   }
 
   .mic-badge {
-    width: 26px;
-    height: 26px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -262,7 +262,7 @@
   }
 
   .label {
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--text-primary);
     white-space: nowrap;
@@ -271,7 +271,7 @@
   }
 
   .timer {
-    font-size: 12px;
+    font-size: 10.5px;
     font-weight: 600;
     color: #f87171;
     flex-shrink: 0;
@@ -280,14 +280,14 @@
   .right-controls {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
   .lang-pill {
-    font-size: 10.5px;
+    font-size: 9.5px;
     font-weight: 600;
-    padding: 2px 7px;
+    padding: 1px 5px;
     border-radius: 999px;
     background: rgba(59, 130, 246, 0.16);
     border: 1px solid rgba(59, 130, 246, 0.45);
@@ -295,13 +295,13 @@
   }
 
   .icon-btn {
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.12);
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: 12px;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -314,8 +314,8 @@
   }
 
   .control-btn {
-    width: 26px;
-    height: 26px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;

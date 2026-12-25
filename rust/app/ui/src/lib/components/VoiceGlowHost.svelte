@@ -30,7 +30,7 @@
       style: {
         width: '100%',
         height: '100%',
-        borderRadius: '20px',
+        borderRadius: '12px',
         background: '#1d1d1d',
       },
     });
@@ -71,6 +71,6 @@
   .voice-glow-bg {
     position: absolute;
     inset: 0;
-    border-radius: 20px;
+    border-radius: 12px;
   }
 </style>
