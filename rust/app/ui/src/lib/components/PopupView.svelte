@@ -18,9 +18,11 @@
   let status = $state<Status>(DEFAULT_STATUS);
   let elapsedSeconds = $state(0);
   let toggling = $state(false);
+  let kiloEnabled = $state(false);
 
   const isRecording = $derived(status.phase === 'recording');
   const isBusy = $derived(status.phase === 'transcribing' || status.phase === 'typing');
+  const providerName = $derived(kiloEnabled ? 'Kilo Code' : 'Google Gemini');
 
   const formattedTime = $derived.by(() => {
     const mins = Math.floor(elapsedSeconds / 60);
@@ -48,7 +50,7 @@
       case 'recording':
         return 'Capturing audio via PipeWire';
       case 'transcribing':
-        return 'Processing speech with AI provider';
+        return `Processing speech with ${providerName}`;
       case 'typing':
         return status.autoType
           ? 'Injecting text into focused window'
@@ -105,10 +107,20 @@
 
     (async () => {
       try {
-        status = await api.getStatus();
+        const [initialStatus, initialSettings] = await Promise.all([
+          api.getStatus(),
+          api.getSettings(),
+        ]);
+        status = initialStatus;
+        kiloEnabled = initialSettings.kiloEnabled;
         unlisten = await api.onStatusChanged((next) => {
           if (next.phase === 'recording' && status.phase !== 'recording') {
             elapsedSeconds = 0;
+          }
+          if (next.phase === 'transcribing' && status.phase !== 'transcribing') {
+            api.getSettings().then((s) => {
+              kiloEnabled = s.kiloEnabled;
+            }).catch(() => {});
           }
           status = next;
           toggling = false;
