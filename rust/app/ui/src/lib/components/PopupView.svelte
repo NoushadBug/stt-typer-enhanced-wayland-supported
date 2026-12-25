@@ -252,11 +252,11 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 7px 10px;
+    padding: 5px 10px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 4px;
+    gap: 3px;
   }
 
   .top-row {
@@ -385,19 +385,19 @@
     gap: 8px;
     background: #0e1018;
     border: 1px solid #272b3e;
-    border-radius: 8px;
-    padding: 4px 6px 4px 10px;
+    border-radius: 7px;
+    padding: 2px 4px 2px 9px;
   }
 
   .listening-label {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--text-primary);
   }
 
   .control-btn {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;

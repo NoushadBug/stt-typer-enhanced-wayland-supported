@@ -10,8 +10,8 @@ use tauri::{
 pub const WINDOW: &str = "settings";
 pub const POPUP_WINDOW: &str = "popup";
 
-const POPUP_WIDTH: f64 = 310.0;
-const POPUP_HEIGHT: f64 = 84.0;
+const POPUP_WIDTH: f64 = 420.0;
+const POPUP_HEIGHT: f64 = 72.0;
 const POPUP_TOP_MARGIN: i32 = 24;
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
