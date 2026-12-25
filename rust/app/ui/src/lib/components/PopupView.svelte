@@ -33,46 +33,16 @@
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   });
 
-  const titleText = $derived.by(() => {
-    switch (status.phase) {
-      case 'recording':
-        return 'Recording...';
-      case 'transcribing':
-        return 'Transcribing...';
-      case 'typing':
-        return 'Typing...';
-      case 'error':
-        return 'Dictation Error';
-      default:
-        return 'Stopped';
-    }
-  });
-
-  const subtitleText = $derived.by(() => {
-    switch (status.phase) {
-      case 'recording':
-        return 'Capturing audio via PipeWire';
-      case 'transcribing':
-        return `Processing speech with ${providerName}`;
-      case 'typing':
-        return status.autoType
-          ? 'Injecting text into focused window'
-          : 'Copying result to clipboard';
-      case 'error':
-        return status.detail ?? 'Last recording failed';
-      default:
-        return 'Ready for voice dictation';
-    }
-  });
-
-  const listeningLabel = $derived.by(() => {
+  const labelText = $derived.by(() => {
     switch (status.phase) {
       case 'recording':
         return 'Listening…';
       case 'transcribing':
-        return 'Processing…';
+        return `Processing with ${providerName}…`;
       case 'typing':
-        return 'Typing…';
+        return status.autoType ? 'Typing…' : 'Copying…';
+      case 'error':
+        return status.detail ?? 'Dictation Error';
       default:
         return 'Stopped';
     }
@@ -83,7 +53,6 @@
     toggling = true;
     try {
       await api.toggleRecording();
-      // Poll briefly in case the detached CLI updates state just after returning.
       setTimeout(async () => {
         try {
           status = await api.getStatus();
@@ -146,64 +115,45 @@
   <div class="popup-card" data-phase={status.phase}>
     <VoiceGlowHost phase={status.phase} />
 
-    <div class="popup-content">
-      <div class="top-row" data-tauri-drag-region>
-        <div class="left-info" data-tauri-drag-region>
-          <div class={['mic-badge', `badge-${status.phase}`]} aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-              <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
-              <path
-                d="M5 11a7 7 0 0 0 14 0M12 18v3"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </div>
-
-          <div class="status-copy" data-tauri-drag-region>
-            <div class="title-line" data-tauri-drag-region>
-              <span class="title">{titleText}</span>
-              {#if isRecording}
-                <span class="timer mono">{formattedTime}</span>
-              {/if}
-            </div>
-            <p class="subtitle">{subtitleText}</p>
-          </div>
+    <div class="popup-content" data-tauri-drag-region>
+      <div class="left-info" data-tauri-drag-region>
+        <div class={['mic-badge', `badge-${status.phase}`]} aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
+            <path
+              d="M5 11a7 7 0 0 0 14 0M12 18v3"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
         </div>
 
-        <div class="top-right">
-          <span class="lang-pill">{status.language === 'bn' ? 'ব' : 'EN'}</span>
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Open settings"
-            title="Open settings"
-            onclick={() => api.openSettings().catch(reportFrontendError)}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9" />
-              <path
-                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-                stroke="currentColor"
-                stroke-width="1.7"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Hide popup"
-            title="Hide popup"
-            onclick={() => api.hidePopup().catch(reportFrontendError)}
-          >
-            ×
-          </button>
-        </div>
+        <span class="label" data-tauri-drag-region>{labelText}</span>
+        {#if isRecording}
+          <span class="timer mono" data-tauri-drag-region>{formattedTime}</span>
+        {/if}
       </div>
 
-      <div class="listening-bar">
-        <span class="listening-label">{listeningLabel}</span>
+      <div class="right-controls">
+        <span class="lang-pill">{status.language === 'bn' ? 'ব' : 'EN'}</span>
+
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Open settings"
+          title="Open settings"
+          onclick={() => api.openSettings().catch(reportFrontendError)}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              stroke="currentColor"
+              stroke-width="1.7"
+            />
+          </svg>
+        </button>
 
         <button
           type="button"
@@ -218,10 +168,20 @@
           {:else if isBusy}
             <span class="busy-dot" aria-hidden="true"></span>
           {:else}
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5v14l11-7z" />
             </svg>
           {/if}
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Hide popup"
+          title="Hide popup"
+          onclick={() => api.hidePopup().catch(reportFrontendError)}
+        >
+          ×
         </button>
       </div>
     </div>
@@ -243,7 +203,7 @@
     position: relative;
     width: 100%;
     height: 100%;
-    border-radius: 14px;
+    border-radius: 20px;
     overflow: hidden;
   }
 
@@ -252,18 +212,11 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 5px 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 3px;
-  }
-
-  .top-row {
+    padding: 0 12px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
   }
 
   .left-info {
@@ -303,49 +256,31 @@
   }
 
   .badge-idle {
-    background: #1f2233;
-    border: 1px solid #2e3248;
+    background: #27272a;
+    border: 1px solid #3f3f46;
     color: var(--text-secondary);
   }
 
-  .status-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .title-line {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .title {
-    font-size: 13.5px;
-    font-weight: 600;
+  .label {
+    font-size: 13px;
+    font-weight: 500;
     color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .timer {
     font-size: 12px;
     font-weight: 600;
     color: #f87171;
+    flex-shrink: 0;
   }
 
-  .subtitle {
-    margin: 0;
-    font-size: 10px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .top-right {
+  .right-controls {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -363,8 +298,8 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: #202334;
-    border: 1px solid #2f3348;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     color: var(--text-secondary);
     font-size: 14px;
     line-height: 1;
@@ -375,29 +310,12 @@
 
   .icon-btn:hover {
     color: var(--text-primary);
-    background: #2b2f45;
-  }
-
-  .listening-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    background: #0e1018;
-    border: 1px solid #272b3e;
-    border-radius: 7px;
-    padding: 2px 4px 2px 9px;
-  }
-
-  .listening-label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .control-btn {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;
@@ -425,8 +343,8 @@
   }
 
   .stop-square {
-    width: 10px;
-    height: 10px;
+    width: 9px;
+    height: 9px;
     border-radius: 2px;
     background: #ffffff;
   }
