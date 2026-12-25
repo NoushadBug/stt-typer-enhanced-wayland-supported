@@ -202,20 +202,16 @@
 <style>
   .viewport {
     min-height: 100vh;
-    padding: 16px;
     display: flex;
-    align-items: flex-start;
-    justify-content: center;
+    flex-direction: column;
   }
 
   .shell {
     width: 100%;
-    max-width: 840px;
+    min-height: 100vh;
     background: var(--bg-shell);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .banners {
@@ -236,11 +232,13 @@
   }
 
   .grid {
+    flex: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14px;
     padding: 16px 20px;
     align-items: start;
+    align-content: start;
   }
 
   .col {
@@ -250,6 +248,7 @@
   }
 
   .loading {
+    flex: 1;
     padding: 48px 20px;
     text-align: center;
     color: var(--text-muted);

@@ -38,7 +38,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--bg-window);
+  background: var(--bg-shell);
   color: var(--text-primary);
   font-family: var(--sans);
   font-size: 13.5px;
