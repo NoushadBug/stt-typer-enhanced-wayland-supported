@@ -10,8 +10,8 @@ use tauri::{
 pub const WINDOW: &str = "settings";
 pub const POPUP_WINDOW: &str = "popup";
 
-const POPUP_WIDTH: f64 = 440.0;
-const POPUP_HEIGHT: f64 = 200.0;
+const POPUP_WIDTH: f64 = 420.0;
+const POPUP_HEIGHT: f64 = 164.0;
 const POPUP_TOP_MARGIN: i32 = 36;
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
@@ -39,6 +39,7 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
         position_popup_top_center(app, &window);
         window.show()?;
         let _ = window.set_always_on_top(true);
+        let _ = window.set_visible_on_all_workspaces(true);
         return Ok(());
     }
     let window = WebviewWindowBuilder::new(
@@ -52,11 +53,13 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     .decorations(false)
     .transparent(true)
     .always_on_top(true)
+    .visible_on_all_workspaces(true)
     .skip_taskbar(true)
     .focused(false)
     .build()?;
     position_popup_top_center(app, &window);
     let _ = window.set_always_on_top(true);
+    let _ = window.set_visible_on_all_workspaces(true);
     hide_on_close(&window);
     Ok(())
 }

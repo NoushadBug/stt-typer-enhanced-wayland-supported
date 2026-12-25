@@ -35,7 +35,7 @@
       case 'error':
         return 'Dictation Error';
       default:
-        return 'Idle';
+        return 'Stopped';
     }
   });
 
@@ -56,9 +56,18 @@
     }
   });
 
-  const hintText = $derived(
-    status.running ? 'Super+Shift+D to stop' : 'stt-typer toggle',
-  );
+  const listeningLabel = $derived.by(() => {
+    switch (status.phase) {
+      case 'recording':
+        return 'Listening…';
+      case 'transcribing':
+        return 'Processing…';
+      case 'typing':
+        return 'Typing…';
+      default:
+        return 'Paused';
+    }
+  });
 
   onMount(() => {
     let unlisten: (() => void) | undefined;
@@ -92,95 +101,86 @@
 
 <div class="popup-frame">
   <div class="popup-card" data-phase={status.phase}>
-    <div class="top-row" data-tauri-drag-region>
-      <div class="left-info" data-tauri-drag-region>
-        <div class={['mic-badge', `badge-${status.phase}`]} aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
-            <path
-              d="M5 11a7 7 0 0 0 14 0M12 18v3"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
+    <VoiceGlowHost phase={status.phase} />
 
-        <div class="status-copy" data-tauri-drag-region>
-          <div class="title-line" data-tauri-drag-region>
-            <span class="title">{titleText}</span>
-            {#if status.phase === 'recording'}
-              <span class="timer mono">{formattedTime}</span>
-            {/if}
+    <div class="popup-content">
+      <div class="top-row" data-tauri-drag-region>
+        <div class="left-info" data-tauri-drag-region>
+          <div class={['mic-badge', `badge-${status.phase}`]} aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
+              <path
+                d="M5 11a7 7 0 0 0 14 0M12 18v3"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
           </div>
-          <p class="subtitle">{subtitleText}</p>
+
+          <div class="status-copy" data-tauri-drag-region>
+            <div class="title-line" data-tauri-drag-region>
+              <span class="title">{titleText}</span>
+              {#if status.phase === 'recording'}
+                <span class="timer mono">{formattedTime}</span>
+              {/if}
+            </div>
+            <p class="subtitle">{subtitleText}</p>
+          </div>
+        </div>
+
+        <div class="top-right">
+          <span class="lang-pill">{status.language === 'bn' ? 'ব' : 'EN'}</span>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Open settings"
+            title="Open settings"
+            onclick={() => api.openSettings().catch(reportFrontendError)}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                stroke="currentColor"
+                stroke-width="1.7"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Hide popup"
+            title="Hide popup"
+            onclick={() => api.hidePopup().catch(reportFrontendError)}
+          >
+            ×
+          </button>
         </div>
       </div>
 
-      <div class="top-right">
-        <span class="lang-pill">{status.language === 'bn' ? 'ব' : 'EN'}</span>
+      <div class="listening-bar">
+        <div class="listening-left">
+          <span class="listening-label">{listeningLabel}</span>
+          <span class="shortcut-hint mono">Super+Shift+D</span>
+        </div>
+
         <button
           type="button"
-          class="close-btn"
-          aria-label="Hide popup"
-          onclick={() => api.hidePopup().catch(reportFrontendError)}
-        >
-          ×
-        </button>
-      </div>
-    </div>
-
-    <div class="wave-bar">
-      <VoiceGlowHost phase={status.phase} />
-      <div class="wave-overlay">
-        <span class="wave-label">
-          {status.phase === 'recording'
-            ? 'Listening…'
-            : status.phase === 'transcribing'
-              ? 'Processing…'
-              : status.phase === 'typing'
-                ? 'Typing…'
-                : 'Ready'}
-        </span>
-        <span class="shortcut-hint mono">{hintText}</span>
-      </div>
-    </div>
-
-    <div class="bottom-row">
-      <button
-        type="button"
-        class="settings-link"
-        onclick={() => api.openSettings().catch(reportFrontendError)}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" />
-          <path
-            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-            stroke="currentColor"
-            stroke-width="1.6"
-          />
-        </svg>
-        Edit settings
-      </button>
-
-      {#if status.running}
-        <button
-          type="button"
-          class="stop-btn"
+          class={['control-btn', status.running ? 'is-stop' : 'is-start']}
+          aria-label={status.running ? 'Stop recording' : 'Start recording'}
+          title={status.running ? 'Stop recording' : 'Start recording'}
           onclick={() => api.toggleRecording().catch(reportFrontendError)}
         >
-          <span class="stop-square" aria-hidden="true"></span>
-          Stop
+          {#if status.running}
+            <span class="stop-square" aria-hidden="true"></span>
+          {:else}
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          {/if}
         </button>
-      {:else}
-        <button
-          type="button"
-          class="stop-btn retry-btn"
-          onclick={() => api.toggleRecording().catch(reportFrontendError)}
-        >
-          Start
-        </button>
-      {/if}
+      </div>
     </div>
   </div>
 </div>
@@ -196,36 +196,43 @@
   }
 
   .popup-card {
+    position: relative;
     width: 100%;
     height: 100%;
-    background: #181a25;
-    border: 1px solid #2b2f42;
     border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  }
+
+  .popup-content {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
     padding: 14px 16px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 10px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+    gap: 12px;
   }
 
   .top-row {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
   }
 
   .left-info {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 11px;
     min-width: 0;
   }
 
   .mic-badge {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -235,26 +242,26 @@
 
   .badge-recording,
   .badge-error {
-    background: rgba(220, 38, 38, 0.24);
-    border: 1px solid rgba(239, 68, 68, 0.45);
+    background: rgba(220, 38, 38, 0.25);
+    border: 1px solid rgba(239, 68, 68, 0.48);
     color: #f87171;
   }
 
   .badge-transcribing {
-    background: rgba(99, 102, 241, 0.24);
-    border: 1px solid rgba(129, 140, 248, 0.45);
+    background: rgba(99, 102, 241, 0.26);
+    border: 1px solid rgba(129, 140, 248, 0.5);
     color: #a5b4fc;
   }
 
   .badge-typing {
-    background: rgba(16, 185, 129, 0.22);
-    border: 1px solid rgba(52, 211, 153, 0.45);
+    background: rgba(16, 185, 129, 0.24);
+    border: 1px solid rgba(52, 211, 153, 0.48);
     color: #6ee7b7;
   }
 
   .badge-idle {
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: var(--text-secondary);
   }
 
@@ -272,20 +279,20 @@
   }
 
   .title {
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
 
   .timer {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: #f87171;
   }
 
   .subtitle {
     margin: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -295,7 +302,7 @@
   .top-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -304,109 +311,94 @@
     font-weight: 600;
     padding: 3px 9px;
     border-radius: 999px;
-    background: rgba(59, 130, 246, 0.14);
+    background: rgba(59, 130, 246, 0.16);
     border: 1px solid rgba(59, 130, 246, 0.45);
     color: #60a5fa;
   }
 
-  .close-btn {
+  .icon-btn {
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: var(--bg-elevated);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     color: var(--text-secondary);
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
-  .close-btn:hover {
+  .icon-btn:hover {
     color: var(--text-primary);
-    background: #2f3348;
+    background: rgba(255, 255, 255, 0.16);
   }
 
-  .wave-bar {
-    position: relative;
-    border-radius: 10px;
-  }
-
-  .wave-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
+  .listening-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 14px;
+    background: rgba(12, 14, 22, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 11px;
+    padding: 8px 10px 8px 14px;
+    backdrop-filter: blur(8px);
   }
 
-  .wave-label {
-    font-size: 12px;
+  .listening-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .listening-label {
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--text-primary);
   }
 
   .shortcut-hint {
-    font-size: 11.5px;
-    color: var(--text-secondary);
+    font-size: 11px;
+    color: var(--text-muted);
     white-space: nowrap;
   }
 
-  .bottom-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .settings-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    padding: 4px 2px;
-  }
-
-  .settings-link:hover {
-    color: var(--text-primary);
-  }
-
-  .stop-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
+  .control-btn {
+    width: 30px;
     height: 30px;
-    padding: 0 14px;
-    border-radius: 999px;
-    background: #991b1b;
-    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     color: #ffffff;
-    font-size: 12.5px;
-    font-weight: 500;
   }
 
-  .stop-btn:hover {
+  .control-btn.is-stop {
     background: #b91c1c;
+    border: 1px solid rgba(248, 113, 113, 0.45);
   }
 
-  .retry-btn {
+  .control-btn.is-stop:hover {
+    background: #dc2626;
+  }
+
+  .control-btn.is-start {
     background: var(--accent);
-    border-color: var(--accent);
+    border: 1px solid rgba(165, 180, 252, 0.4);
   }
 
-  .retry-btn:hover {
+  .control-btn.is-start:hover {
     background: var(--accent-hover);
   }
 
   .stop-square {
-    width: 8px;
-    height: 8px;
-    border-radius: 1.5px;
-    border: 1.5px solid #ffffff;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: #ffffff;
   }
 </style>
