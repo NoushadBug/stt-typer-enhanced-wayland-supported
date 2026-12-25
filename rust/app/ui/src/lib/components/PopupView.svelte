@@ -5,11 +5,11 @@
   import VoiceGlowHost from './VoiceGlowHost.svelte';
 
   const DEFAULT_STATUS: Status = {
-    phase: 'recording',
-    stateLabel: 'Recording',
+    phase: 'idle',
+    stateLabel: 'Idle',
     language: 'en',
     autoType: true,
-    running: true,
+    running: false,
     retryAvailable: false,
     detail: null,
     cliFound: true,
@@ -17,6 +17,10 @@
 
   let status = $state<Status>(DEFAULT_STATUS);
   let elapsedSeconds = $state(0);
+  let toggling = $state(false);
+
+  const isRecording = $derived(status.phase === 'recording');
+  const isBusy = $derived(status.phase === 'transcribing' || status.phase === 'typing');
 
   const formattedTime = $derived.by(() => {
     const mins = Math.floor(elapsedSeconds / 60);
@@ -65,9 +69,30 @@
       case 'typing':
         return 'Typing…';
       default:
-        return 'Paused';
+        return 'Stopped';
     }
   });
+
+  async function handleToggle() {
+    if (toggling || isBusy) return;
+    toggling = true;
+    try {
+      await api.toggleRecording();
+      // Poll briefly in case the detached CLI updates state just after returning.
+      setTimeout(async () => {
+        try {
+          status = await api.getStatus();
+        } catch {
+          // ignore
+        } finally {
+          toggling = false;
+        }
+      }, 250);
+    } catch (error) {
+      toggling = false;
+      reportFrontendError(error);
+    }
+  }
 
   onMount(() => {
     let unlisten: (() => void) | undefined;
@@ -86,6 +111,7 @@
             elapsedSeconds = 0;
           }
           status = next;
+          toggling = false;
         });
       } catch (error) {
         reportFrontendError(error);
@@ -121,7 +147,7 @@
           <div class="status-copy" data-tauri-drag-region>
             <div class="title-line" data-tauri-drag-region>
               <span class="title">{titleText}</span>
-              {#if status.phase === 'recording'}
+              {#if isRecording}
                 <span class="timer mono">{formattedTime}</span>
               {/if}
             </div>
@@ -167,13 +193,16 @@
 
         <button
           type="button"
-          class={['control-btn', status.running ? 'is-stop' : 'is-start']}
-          aria-label={status.running ? 'Stop recording' : 'Start recording'}
-          title={status.running ? 'Stop recording' : 'Start recording'}
-          onclick={() => api.toggleRecording().catch(reportFrontendError)}
+          class={['control-btn', isRecording ? 'is-stop' : 'is-start']}
+          disabled={toggling || isBusy}
+          aria-label={isRecording ? 'Stop recording' : isBusy ? 'Processing' : 'Start recording'}
+          title={isRecording ? 'Stop recording' : isBusy ? 'Processing' : 'Start recording'}
+          onclick={handleToggle}
         >
-          {#if status.running}
+          {#if isRecording}
             <span class="stop-square" aria-hidden="true"></span>
+          {:else if isBusy}
+            <span class="busy-dot" aria-hidden="true"></span>
           {:else}
             <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5v14l11-7z" />
@@ -189,19 +218,18 @@
   .popup-frame {
     width: 100vw;
     height: 100vh;
-    padding: 8px;
+    padding: 0;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    align-items: stretch;
+    justify-content: stretch;
   }
 
   .popup-card {
     position: relative;
     width: 100%;
     height: 100%;
-    border-radius: 16px;
+    border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   }
 
   .popup-content {
@@ -260,8 +288,8 @@
   }
 
   .badge-idle {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #1f2233;
+    border: 1px solid #2e3248;
     color: var(--text-secondary);
   }
 
@@ -320,8 +348,8 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #202334;
+    border: 1px solid #2f3348;
     color: var(--text-secondary);
     font-size: 15px;
     line-height: 1;
@@ -332,7 +360,7 @@
 
   .icon-btn:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.16);
+    background: #2b2f45;
   }
 
   .listening-bar {
@@ -340,11 +368,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    background: rgba(12, 14, 22, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 11px;
+    background: #0e1018;
+    border: 1px solid #272b3e;
+    border-radius: 10px;
     padding: 8px 10px 8px 14px;
-    backdrop-filter: blur(8px);
   }
 
   .listening-left {
@@ -382,7 +409,7 @@
     border: 1px solid rgba(248, 113, 113, 0.45);
   }
 
-  .control-btn.is-stop:hover {
+  .control-btn.is-stop:hover:not(:disabled) {
     background: #dc2626;
   }
 
@@ -391,7 +418,7 @@
     border: 1px solid rgba(165, 180, 252, 0.4);
   }
 
-  .control-btn.is-start:hover {
+  .control-btn.is-start:hover:not(:disabled) {
     background: var(--accent-hover);
   }
 
@@ -400,5 +427,13 @@
     height: 10px;
     border-radius: 2px;
     background: #ffffff;
+  }
+
+  .busy-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffffff;
+    opacity: 0.75;
   }
 </style>

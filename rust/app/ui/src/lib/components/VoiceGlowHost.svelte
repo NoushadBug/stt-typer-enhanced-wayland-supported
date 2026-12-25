@@ -25,27 +25,25 @@
 
   let animPhase = 0;
   function getLevel(): number {
-    if (phase === 'idle' || phase === 'error') return 0;
-    animPhase += phase === 'recording' ? 0.14 : 0.08;
+    if (phase !== 'recording') return 0;
+    animPhase += 0.14;
     const phrase = 0.6 + 0.35 * Math.sin(animPhase * 0.7);
     const syllable = Math.abs(Math.sin(animPhase * 2.3 + Math.sin(animPhase * 0.9)));
     const raw = phrase * (0.45 + 0.55 * syllable);
-    return phase === 'recording'
-      ? Math.min(1, Math.max(0.24, raw))
-      : Math.min(0.7, Math.max(0.2, raw * 0.7));
+    return Math.min(1, Math.max(0.24, raw));
   }
 
   function renderBeam() {
     if (!root) return;
-    const active = phase === 'recording' || phase === 'transcribing' || phase === 'typing';
+    const isRecording = phase === 'recording';
 
     const child = createElement('div', {
       style: {
         width: '100%',
         height: '100%',
-        borderRadius: '16px',
-        background: 'rgba(18, 20, 30, 0.86)',
-        border: '1px solid rgba(255, 255, 255, 0.10)',
+        borderRadius: '14px',
+        background: '#141622',
+        border: '1px solid #2b2f42',
       },
     });
 
@@ -55,10 +53,10 @@
         theme: 'dark',
         colorVariant: 'colorful',
         colors: MULTI_COLORS,
-        active,
-        paused: !active,
+        active: isRecording,
+        paused: false,
         level: getLevel,
-        strength: 1,
+        strength: isRecording ? 1 : 0,
         reach: 1.35,
         spread: 1.25,
         flow: 1.2,
@@ -90,7 +88,7 @@
   .voice-glow-bg {
     position: absolute;
     inset: 0;
-    border-radius: 16px;
+    border-radius: 14px;
     overflow: hidden;
   }
 </style>
