@@ -148,43 +148,45 @@
       onRetry={() => runAction(api.retryLast)}
     />
 
-    {#if !status.cliFound || status.detail}
-      <div class="banners">
-        {#if !status.cliFound}
-          <p class="banner">
-            The <code>stt-typer</code> CLI is not on PATH. Install it to <code>~/.local/bin</code> or <code>/usr/local/bin</code>.
-          </p>
-        {/if}
-        {#if status.detail}
-          <p class="banner">Last recording failed: {status.detail}</p>
-        {/if}
-      </div>
-    {/if}
-
-    {#if draft}
-      <div class="grid">
-        <div class="col">
-          <ProviderCard
-            {draft}
-            activeTab={activeProvider}
-            onTabChange={(tab) => { activeProvider = tab; }}
-            onChange={updateDraft}
-          />
-          <InstructionsCard
-            value={draft.customInstructions}
-            maxChars={maxInstructionsChars}
-            onchange={updateInstructions}
-          />
+    <div class="scroll-body">
+      {#if !status.cliFound || status.detail}
+        <div class="banners">
+          {#if !status.cliFound}
+            <p class="banner">
+              The <code>stt-typer</code> CLI is not on PATH. Install it to <code>~/.local/bin</code> or <code>/usr/local/bin</code>.
+            </p>
+          {/if}
+          {#if status.detail}
+            <p class="banner">Last recording failed: {status.detail}</p>
+          {/if}
         </div>
+      {/if}
 
-        <div class="col">
-          <GeneralCard {draft} onChange={updateDraft} />
-          <HotkeyCard />
+      {#if draft}
+        <div class="grid">
+          <div class="col">
+            <ProviderCard
+              {draft}
+              activeTab={activeProvider}
+              onTabChange={(tab) => { activeProvider = tab; }}
+              onChange={updateDraft}
+            />
+            <InstructionsCard
+              value={draft.customInstructions}
+              maxChars={maxInstructionsChars}
+              onchange={updateInstructions}
+            />
+          </div>
+
+          <div class="col">
+            <GeneralCard {draft} onChange={updateDraft} />
+            <HotkeyCard />
+          </div>
         </div>
-      </div>
-    {:else}
-      <div class="loading">Loading settings…</div>
-    {/if}
+      {:else}
+        <div class="loading">Loading settings…</div>
+      {/if}
+    </div>
 
     <Footer
       {configPath}
@@ -201,15 +203,25 @@
 
 <style>
   .viewport {
-    min-height: 100vh;
+    height: 100vh;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
   }
 
   .shell {
     width: 100%;
-    min-height: 100vh;
+    height: 100%;
     background: var(--bg-shell);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .scroll-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
   }

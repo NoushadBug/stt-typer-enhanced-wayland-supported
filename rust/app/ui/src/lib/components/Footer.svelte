@@ -58,12 +58,14 @@
 
 <style>
   .footer {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     padding: 14px 20px;
     border-top: 1px solid var(--border-subtle);
+    background: var(--bg-shell);
   }
 
   .footer-left {

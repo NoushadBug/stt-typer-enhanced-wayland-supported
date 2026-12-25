@@ -76,12 +76,14 @@
 
 <style>
   .header {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     padding: 16px 20px;
     border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-shell);
   }
 
   .brand {
