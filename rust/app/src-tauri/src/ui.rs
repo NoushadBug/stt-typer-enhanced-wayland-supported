@@ -11,7 +11,7 @@ pub const WINDOW: &str = "settings";
 pub const POPUP_WINDOW: &str = "popup";
 
 const POPUP_WIDTH: f64 = 420.0;
-const POPUP_HEIGHT: f64 = 24.0;
+const POPUP_HEIGHT: f64 = 15.0;
 const POPUP_TOP_MARGIN: i32 = 16;
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
