@@ -1,0 +1,78 @@
+<script lang="ts">
+  import type { FormDraft, Language } from '../types';
+  import ToggleSwitch from './ToggleSwitch.svelte';
+
+  interface Props {
+    draft: FormDraft;
+    onChange: (next: FormDraft) => void;
+  }
+
+  let { draft, onChange }: Props = $props();
+
+  function setLanguage(language: Language) {
+    onChange({ ...draft, language });
+  }
+</script>
+
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">General Behavior</h2>
+  </div>
+
+  <div>
+    <span class="field-label">Dictation Language</span>
+    <div class="segmented" role="radiogroup" aria-label="Dictation Language">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={draft.language === 'en'}
+        class={['segmented-btn', draft.language === 'en' && 'active-alt']}
+        onclick={() => setLanguage('en')}
+      >
+        <span class="lang-code">EN</span> English
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={draft.language === 'bn'}
+        class={['segmented-btn', draft.language === 'bn' && 'active-alt']}
+        onclick={() => setLanguage('bn')}
+      >
+        <span class="lang-code">ব</span> Bengali
+      </button>
+    </div>
+  </div>
+
+  <div class="toggles">
+    <ToggleSwitch
+      id="auto-type"
+      checked={draft.autoType}
+      label="Auto-type on finish"
+      description="Inject text directly into the focused window"
+      onchange={(autoType) => onChange({ ...draft, autoType })}
+    />
+
+    <ToggleSwitch
+      id="autostart"
+      checked={draft.startAtLogin}
+      label="Autostart on login"
+      description="Start minimized in the Linux system tray"
+      onchange={(startAtLogin) => onChange({ ...draft, startAtLogin })}
+    />
+  </div>
+</section>
+
+<style>
+  .lang-code {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.85;
+  }
+
+  .toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 2px;
+  }
+</style>
