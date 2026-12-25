@@ -18,6 +18,7 @@ use crate::audio;
 use crate::config::{Config, Language};
 use crate::feedback::feedback;
 use crate::gemini::{GeminiHttp, GeminiRotation};
+use crate::groq::GroqProvider;
 use crate::inject::{self, InjectOutcome};
 use crate::kilo::KiloProvider;
 use crate::prompt::compose_prompt;
@@ -128,6 +129,11 @@ async fn run_retry(cfg: Config) -> Result<()> {
 /// keep/clear the pending retry, and settle the final tray state.
 async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: bool) -> Result<()> {
     let prompt = compose_prompt(language, cfg.custom_instructions());
+    let groq = cfg
+        .groq
+        .enabled
+        .then(|| GroqProvider::new(cfg.groq.clone()));
+    let groq_ref: Option<&dyn TranscriptionProvider> = groq.as_ref().map(|g| g as _);
     let kilo = cfg
         .kilo
         .enabled
@@ -141,6 +147,7 @@ async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: boo
     let backend = GeminiHttp::new();
 
     let transcript = match transcribe_with_chain(
+        groq_ref,
         kilo_ref,
         &mut rotation,
         &backend,
@@ -149,7 +156,7 @@ async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: boo
     )
     .await
     {
-        Ok(ChainSuccess::Kilo(text)) => Some(text),
+        Ok(ChainSuccess::Groq(text) | ChainSuccess::Kilo(text)) => Some(text),
         Ok(ChainSuccess::Gemini { text, model }) => {
             // Persist the rotation point for the next session.
             let mut updated = cfg.clone();

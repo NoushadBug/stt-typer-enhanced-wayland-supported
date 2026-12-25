@@ -27,6 +27,10 @@ pub const DEFAULT_MODELS: &[&str] = &[
 /// Kilo Gateway base URL (OpenAI-compatible API).
 pub const KILO_DEFAULT_BASE_URL: &str = "https://api.kilo.ai/api/gateway";
 
+/// Groq OpenAI-compatible Audio Transcriptions base URL.
+pub const GROQ_DEFAULT_BASE_URL: &str = "https://api.groq.com/openai/v1";
+pub const GROQ_DEFAULT_MODEL: &str = "whisper-large-v3-turbo";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Language {
     #[default]
@@ -83,6 +87,30 @@ impl Default for KiloConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+pub struct GroqConfig {
+    /// Try Groq Whisper before Kilo/Gemini when enabled.
+    pub enabled: bool,
+    /// Groq API key (`gsk_...`).
+    pub api_key: Option<String>,
+    /// OpenAI-compatible base URL, overridable for testing.
+    pub base_url: String,
+    /// Whisper model id (e.g. `whisper-large-v3-turbo`, `whisper-large-v3`).
+    pub model: String,
+}
+
+impl Default for GroqConfig {
+    fn default() -> Self {
+        GroqConfig {
+            enabled: false,
+            api_key: None,
+            base_url: GROQ_DEFAULT_BASE_URL.to_string(),
+            model: GROQ_DEFAULT_MODEL.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GeminiConfig {
     /// Rotated randomly for load balancing (GOOGLE_API_KEY, _2, _3, ...).
     pub keys: Vec<String>,
@@ -111,6 +139,7 @@ pub struct Config {
     /// User-authored instructions appended to every transcription prompt
     /// as the highest-priority section. Empty/absent = built-in rules only.
     pub custom_instructions: String,
+    pub groq: GroqConfig,
     pub kilo: KiloConfig,
     pub gemini: GeminiConfig,
 }
@@ -121,6 +150,7 @@ impl Default for Config {
             language: Language::English,
             auto_type: true,
             custom_instructions: String::new(),
+            groq: GroqConfig::default(),
             kilo: KiloConfig::default(),
             gemini: GeminiConfig::default(),
         }

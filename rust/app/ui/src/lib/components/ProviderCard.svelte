@@ -12,7 +12,10 @@
   let { draft, activeTab, onTabChange, onChange }: Props = $props();
 
   let revealedKeys = $state<Record<number, boolean>>({});
+  let revealGroqKey = $state(false);
   let revealKiloKey = $state(false);
+
+  const GROQ_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 
   function toggleRevealKey(index: number) {
     revealedKeys = { ...revealedKeys, [index]: !revealedKeys[index] };
@@ -43,7 +46,7 @@
 
   <div>
     <span class="field-label">Transcription Engine</span>
-    <div class="segmented" role="tablist" aria-label="Transcription Engine">
+    <div class="segmented three-col" role="tablist" aria-label="Transcription Engine">
       <button
         type="button"
         role="tab"
@@ -52,6 +55,15 @@
         onclick={() => onTabChange('gemini')}
       >
         Google Gemini
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'groq'}
+        class={['segmented-btn', activeTab === 'groq' && 'active']}
+        onclick={() => onTabChange('groq')}
+      >
+        Groq
       </button>
       <button
         type="button"
@@ -117,6 +129,61 @@
       ></textarea>
       <p class="help-text">Low-latency multimodal audio models</p>
     </div>
+  {:else if activeTab === 'groq'}
+    <ToggleSwitch
+      id="groq-enabled"
+      checked={draft.groqEnabled}
+      label="Use Groq Whisper first"
+      description="Tried before Kilo Gateway and Google Gemini"
+      onchange={(groqEnabled) => onChange({ ...draft, groqEnabled })}
+    />
+
+    <div class="field-group">
+      <label for="groq-key" class="field-label">API Key</label>
+      <div class="key-row">
+        <input
+          id="groq-key"
+          type={revealGroqKey ? 'text' : 'password'}
+          class="mono"
+          value={draft.groqApiKey}
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="gsk_…"
+          oninput={(e) => onChange({ ...draft, groqApiKey: e.currentTarget.value })}
+        />
+        <button
+          type="button"
+          class="btn btn-ghost"
+          onclick={() => { revealGroqKey = !revealGroqKey; }}
+        >
+          {revealGroqKey ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      <p class="help-text">Create a key at console.groq.com/keys</p>
+    </div>
+
+    <div class="field-group">
+      <label for="groq-model" class="field-label">Whisper Model</label>
+      <input
+        id="groq-model"
+        type="text"
+        class="mono"
+        spellcheck="false"
+        value={draft.groqModel}
+        oninput={(e) => onChange({ ...draft, groqModel: e.currentTarget.value })}
+      />
+      <div class="chips">
+        {#each GROQ_MODELS as model (model)}
+          <button
+            type="button"
+            class={['chip', 'mono', draft.groqModel.trim() === model && 'active']}
+            onclick={() => onChange({ ...draft, groqModel: model })}
+          >
+            {model}
+          </button>
+        {/each}
+      </div>
+    </div>
   {:else}
     <ToggleSwitch
       id="kilo-enabled"
@@ -167,6 +234,10 @@
 </section>
 
 <style>
+  .three-col {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
   .field-group {
     display: flex;
     flex-direction: column;
@@ -187,17 +258,42 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    max-height: 118px;
+    overflow-y: auto;
+    padding-right: 4px;
   }
 
   .key-row {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-shrink: 0;
   }
 
   .key-row input {
     flex: 1;
     min-width: 0;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+  }
+
+  .chip:hover,
+  .chip.active {
+    color: var(--text-primary);
+    border-color: var(--accent-border);
   }
 
   .notice {

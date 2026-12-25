@@ -13,6 +13,9 @@ pub struct Settings {
     pub language: Language,
     pub auto_type: bool,
     pub custom_instructions: String,
+    pub groq_enabled: bool,
+    pub groq_api_key: String,
+    pub groq_model: String,
     pub kilo_enabled: bool,
     /// Empty = try the free models without a key.
     pub kilo_api_key: String,
@@ -28,6 +31,9 @@ impl Settings {
             language: cfg.language,
             auto_type: cfg.auto_type,
             custom_instructions: cfg.custom_instructions.clone(),
+            groq_enabled: cfg.groq.enabled,
+            groq_api_key: cfg.groq.api_key.clone().unwrap_or_default(),
+            groq_model: cfg.groq.model.clone(),
             kilo_enabled: cfg.kilo.enabled,
             kilo_api_key: cfg.kilo.api_key.clone().unwrap_or_default(),
             kilo_model: cfg.kilo.model.clone(),
@@ -47,6 +53,10 @@ impl Settings {
                 "Custom instructions are limited to {MAX_INSTRUCTIONS_CHARS} characters."
             ));
         }
+        let groq_model = self.groq_model.trim().to_string();
+        if groq_model.is_empty() {
+            return Err("The Groq model cannot be empty.".into());
+        }
         let kilo_model = self.kilo_model.trim().to_string();
         if kilo_model.is_empty() {
             return Err("The Kilo model cannot be empty.".into());
@@ -57,6 +67,8 @@ impl Settings {
         }
         Ok(Settings {
             custom_instructions,
+            groq_model,
+            groq_api_key: self.groq_api_key.trim().to_string(),
             kilo_model,
             kilo_api_key: self.kilo_api_key.trim().to_string(),
             gemini_keys: clean_lines(&self.gemini_keys),
@@ -71,6 +83,9 @@ impl Settings {
         cfg.language = self.language;
         cfg.auto_type = self.auto_type;
         cfg.custom_instructions = self.custom_instructions.clone();
+        cfg.groq.enabled = self.groq_enabled;
+        cfg.groq.api_key = (!self.groq_api_key.is_empty()).then(|| self.groq_api_key.clone());
+        cfg.groq.model = self.groq_model.clone();
         cfg.kilo.enabled = self.kilo_enabled;
         cfg.kilo.api_key = (!self.kilo_api_key.is_empty()).then(|| self.kilo_api_key.clone());
         cfg.kilo.model = self.kilo_model.clone();
@@ -107,6 +122,9 @@ mod tests {
             language: Language::English,
             auto_type: false,
             custom_instructions: String::new(),
+            groq_enabled: false,
+            groq_api_key: String::new(),
+            groq_model: "whisper-large-v3-turbo".into(),
             kilo_enabled: true,
             kilo_api_key: String::new(),
             kilo_model: "kilo-auto/free".into(),
@@ -143,6 +161,12 @@ mod tests {
         assert_eq!(
             settings.normalised().unwrap_err(),
             "Add at least one Gemini model."
+        );
+        let mut settings = sample();
+        settings.groq_model = "  ".into();
+        assert_eq!(
+            settings.normalised().unwrap_err(),
+            "The Groq model cannot be empty."
         );
         let mut settings = sample();
         settings.kilo_model = "  ".into();

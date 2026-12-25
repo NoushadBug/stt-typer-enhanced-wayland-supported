@@ -18,11 +18,14 @@
   let status = $state<Status>(DEFAULT_STATUS);
   let elapsedSeconds = $state(0);
   let toggling = $state(false);
+  let groqEnabled = $state(false);
   let kiloEnabled = $state(false);
 
   const isRecording = $derived(status.phase === 'recording');
   const isBusy = $derived(status.phase === 'transcribing' || status.phase === 'typing');
-  const providerName = $derived(kiloEnabled ? 'Kilo Code' : 'Google Gemini');
+  const providerName = $derived(
+    groqEnabled ? 'Groq Whisper' : kiloEnabled ? 'Kilo Code' : 'Google Gemini',
+  );
 
   const formattedTime = $derived.by(() => {
     const mins = Math.floor(elapsedSeconds / 60);
@@ -112,6 +115,7 @@
           api.getSettings(),
         ]);
         status = initialStatus;
+        groqEnabled = initialSettings.groqEnabled;
         kiloEnabled = initialSettings.kiloEnabled;
         unlisten = await api.onStatusChanged((next) => {
           if (next.phase === 'recording' && status.phase !== 'recording') {
@@ -119,6 +123,7 @@
           }
           if (next.phase === 'transcribing' && status.phase !== 'transcribing') {
             api.getSettings().then((s) => {
+              groqEnabled = s.groqEnabled;
               kiloEnabled = s.kiloEnabled;
             }).catch(() => {});
           }
@@ -249,30 +254,30 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 14px 16px;
+    padding: 10px 12px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
   }
 
   .top-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
 
   .left-info {
     display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 9px;
     min-width: 0;
   }
 
   .mic-badge {
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -319,20 +324,20 @@
   }
 
   .title {
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
 
   .timer {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     color: #f87171;
   }
 
   .subtitle {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -342,14 +347,14 @@
   .top-right {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-shrink: 0;
   }
 
   .lang-pill {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
-    padding: 3px 9px;
+    padding: 2px 7px;
     border-radius: 999px;
     background: rgba(59, 130, 246, 0.16);
     border: 1px solid rgba(59, 130, 246, 0.45);
@@ -357,13 +362,13 @@
   }
 
   .icon-btn {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     background: #202334;
     border: 1px solid #2f3348;
     color: var(--text-secondary);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -379,35 +384,35 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     background: #0e1018;
     border: 1px solid #272b3e;
-    border-radius: 10px;
-    padding: 8px 10px 8px 14px;
+    border-radius: 9px;
+    padding: 6px 8px 6px 12px;
   }
 
   .listening-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
 
   .listening-label {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--text-primary);
   }
 
   .shortcut-hint {
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--text-muted);
     white-space: nowrap;
   }
 
   .control-btn {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;

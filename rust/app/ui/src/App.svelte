@@ -114,7 +114,11 @@
         saved = loadedSettings;
         draft = settingsToDraft(loadedSettings);
         status = initialStatus;
-        activeProvider = loadedSettings.kiloEnabled ? 'kilo' : 'gemini';
+        activeProvider = loadedSettings.groqEnabled
+          ? 'groq'
+          : loadedSettings.kiloEnabled
+            ? 'kilo'
+            : 'gemini';
 
         unlisten = await api.onStatusChanged((next) => {
           status = next;

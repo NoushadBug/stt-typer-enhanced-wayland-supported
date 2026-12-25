@@ -2,12 +2,15 @@ export type Language = 'en' | 'bn';
 
 export type Phase = 'idle' | 'recording' | 'transcribing' | 'typing' | 'error';
 
-export type ProviderTab = 'gemini' | 'kilo';
+export type ProviderTab = 'gemini' | 'groq' | 'kilo';
 
 export interface Settings {
   language: Language;
   autoType: boolean;
   customInstructions: string;
+  groqEnabled: boolean;
+  groqApiKey: string;
+  groqModel: string;
   kiloEnabled: boolean;
   kiloApiKey: string;
   kiloModel: string;
@@ -38,6 +41,9 @@ export interface FormDraft {
   language: Language;
   autoType: boolean;
   customInstructions: string;
+  groqEnabled: boolean;
+  groqApiKey: string;
+  groqModel: string;
   kiloEnabled: boolean;
   kiloApiKey: string;
   kiloModel: string;

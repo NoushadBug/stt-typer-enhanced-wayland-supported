@@ -15,6 +15,9 @@ function sampleSettings(): Settings {
     language: 'en',
     autoType: true,
     customInstructions: 'Preserve technical terms.',
+    groqEnabled: false,
+    groqApiKey: '',
+    groqModel: 'whisper-large-v3-turbo',
     kiloEnabled: false,
     kiloApiKey: '',
     kiloModel: 'kilo-auto/free',
@@ -75,6 +78,12 @@ describe('validateDraft', () => {
     const draft = settingsToDraft(sampleSettings());
     draft.customInstructions = 'x'.repeat(4001);
     assert.match(validateDraft(draft, 4000) ?? '', /4000/);
+  });
+
+  it('rejects empty groq model', () => {
+    const draft = settingsToDraft(sampleSettings());
+    draft.groqModel = '   ';
+    assert.equal(validateDraft(draft, 4000), 'The Groq model cannot be empty.');
   });
 
   it('rejects empty kilo model', () => {

@@ -87,6 +87,7 @@ pub trait TranscriptionProvider: Send + Sync {
 /// What succeeded, so the session knows which model to persist.
 #[derive(Debug)]
 pub enum ChainSuccess {
+    Groq(String),
     Kilo(String),
     Gemini { text: String, model: String },
 }
@@ -113,6 +114,7 @@ impl std::fmt::Display for ChainFailure {
 /// fail only the model, auth fails only the key; failed sets reset when
 /// exhausted, allowing up to two full rotations.
 pub async fn transcribe_with_chain(
+    groq: Option<&dyn TranscriptionProvider>,
     kilo: Option<&dyn TranscriptionProvider>,
     gemini: &mut GeminiRotation,
     gemini_backend: &dyn GeminiBackend,
@@ -121,8 +123,21 @@ pub async fn transcribe_with_chain(
 ) -> Result<ChainSuccess, ChainFailure> {
     let mut attempts: Vec<String> = Vec::new();
 
+    if let Some(groq) = groq {
+        log::info!("chain: trying {} first", groq.name());
+        match groq.transcribe(wav, prompt).await {
+            Ok(text) if !text.trim().is_empty() => {
+                log::info!("chain: {} transcribed", groq.name());
+                return Ok(ChainSuccess::Groq(text));
+            }
+            Ok(_) => attempts.push("groq: empty response".into()),
+            Err(e) => attempts.push(format!("groq: {e}")),
+        }
+        log::info!("chain: {} failed, continuing chain", groq.name());
+    }
+
     if let Some(kilo) = kilo {
-        log::info!("chain: trying {} first", kilo.name());
+        log::info!("chain: trying {}", kilo.name());
         match kilo.transcribe(wav, prompt).await {
             Ok(text) if !text.trim().is_empty() => {
                 log::info!("chain: {} transcribed", kilo.name());
@@ -333,10 +348,40 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let out = transcribe_with_chain(Some(&kilo), &mut rot, &gemini, &dummy_wav(), "prompt")
+        let out = transcribe_with_chain(None, Some(&kilo), &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap();
         assert!(matches!(out, ChainSuccess::Kilo(ref t) if t == "kilo transcription"));
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn groq_success_skips_kilo_and_gemini() {
+        let groq = MockKilo {
+            result: Some(Ok("groq transcription".into())),
+            calls: AtomicUsize::new(0),
+        };
+        let kilo = MockKilo {
+            result: Some(Ok("kilo transcription".into())),
+            calls: AtomicUsize::new(0),
+        };
+        let gemini = MockGemini {
+            queue: Mutex::new(vec![]),
+            calls: AtomicUsize::new(0),
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(
+            Some(&groq),
+            Some(&kilo),
+            &mut rot,
+            &gemini,
+            &dummy_wav(),
+            "prompt",
+        )
+        .await
+        .unwrap();
+        assert!(matches!(out, ChainSuccess::Groq(ref t) if t == "groq transcription"));
+        assert_eq!(kilo.calls.load(Ordering::SeqCst), 0);
         assert_eq!(gemini.calls.load(Ordering::SeqCst), 0);
     }
 
@@ -351,7 +396,7 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let out = transcribe_with_chain(Some(&kilo), &mut rot, &gemini, &dummy_wav(), "prompt")
+        let out = transcribe_with_chain(None, Some(&kilo), &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap();
         match out {
@@ -371,7 +416,7 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+        let out = transcribe_with_chain(None, None, &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap();
         assert!(matches!(out, ChainSuccess::Gemini { .. }));
@@ -385,7 +430,7 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+        let out = transcribe_with_chain(None, None, &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap();
         match out {
@@ -404,7 +449,7 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+        let out = transcribe_with_chain(None, None, &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap();
         match out {
@@ -425,7 +470,7 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let failure = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+        let failure = transcribe_with_chain(None, None, &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap_err();
         assert_eq!(gemini.calls.load(Ordering::SeqCst), 2);
@@ -442,7 +487,7 @@ mod tests {
             calls: AtomicUsize::new(0),
         };
         let mut rot = rotation();
-        let out = transcribe_with_chain(None, &mut rot, &gemini, &dummy_wav(), "prompt")
+        let out = transcribe_with_chain(None, None, &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap();
         assert!(matches!(out, ChainSuccess::Gemini { .. }));

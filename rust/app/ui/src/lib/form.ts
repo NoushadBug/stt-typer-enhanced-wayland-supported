@@ -28,6 +28,9 @@ export function settingsToDraft(settings: Settings): FormDraft {
     language: settings.language,
     autoType: settings.autoType,
     customInstructions: settings.customInstructions,
+    groqEnabled: settings.groqEnabled,
+    groqApiKey: settings.groqApiKey,
+    groqModel: settings.groqModel,
     kiloEnabled: settings.kiloEnabled,
     kiloApiKey: settings.kiloApiKey,
     kiloModel: settings.kiloModel,
@@ -42,6 +45,9 @@ export function draftToSettings(draft: FormDraft): Settings {
     language: draft.language,
     autoType: draft.autoType,
     customInstructions: draft.customInstructions.trim(),
+    groqEnabled: draft.groqEnabled,
+    groqApiKey: draft.groqApiKey.trim(),
+    groqModel: draft.groqModel.trim(),
     kiloEnabled: draft.kiloEnabled,
     kiloApiKey: draft.kiloApiKey.trim(),
     kiloModel: draft.kiloModel.trim(),
@@ -55,6 +61,9 @@ export function validateDraft(draft: FormDraft, maxInstructionsChars: number): s
   const normalized = draftToSettings(draft);
   if (countChars(normalized.customInstructions) > maxInstructionsChars) {
     return `Custom instructions are limited to ${maxInstructionsChars} characters.`;
+  }
+  if (normalized.groqModel.length === 0) {
+    return 'The Groq model cannot be empty.';
   }
   if (normalized.kiloModel.length === 0) {
     return 'The Kilo model cannot be empty.';
@@ -71,6 +80,8 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
   const baseline: Settings = {
     ...saved,
     customInstructions: saved.customInstructions.trim(),
+    groqApiKey: saved.groqApiKey.trim(),
+    groqModel: saved.groqModel.trim(),
     kiloApiKey: saved.kiloApiKey.trim(),
     kiloModel: saved.kiloModel.trim(),
     geminiKeys: cleanLines(saved.geminiKeys),
@@ -81,6 +92,9 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
     current.language !== baseline.language ||
     current.autoType !== baseline.autoType ||
     current.customInstructions !== baseline.customInstructions ||
+    current.groqEnabled !== baseline.groqEnabled ||
+    current.groqApiKey !== baseline.groqApiKey ||
+    current.groqModel !== baseline.groqModel ||
     current.kiloEnabled !== baseline.kiloEnabled ||
     current.kiloApiKey !== baseline.kiloApiKey ||
     current.kiloModel !== baseline.kiloModel ||
