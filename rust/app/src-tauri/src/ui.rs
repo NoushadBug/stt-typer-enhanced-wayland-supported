@@ -3,15 +3,15 @@
 //! reopen immediately without reloading WebKitGTK.
 
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent, Wry,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, Size, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent, Wry,
 };
 
 pub const WINDOW: &str = "settings";
 pub const POPUP_WINDOW: &str = "popup";
 
-const POPUP_WIDTH: f64 = 320.0;
-const POPUP_HEIGHT: f64 = 96.0;
+const POPUP_WIDTH: f64 = 310.0;
+const POPUP_HEIGHT: f64 = 84.0;
 const POPUP_TOP_MARGIN: i32 = 24;
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
@@ -36,6 +36,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
 /// from the user's active application.
 pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
+        let _ = window.set_size(Size::Logical(LogicalSize::new(POPUP_WIDTH, POPUP_HEIGHT)));
         position_popup_top_center(app, &window);
         window.show()?;
         let _ = window.set_always_on_top(true);
@@ -49,6 +50,8 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     )
     .title("stt-typer")
     .inner_size(POPUP_WIDTH, POPUP_HEIGHT)
+    .min_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
+    .max_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
     .resizable(false)
     .decorations(false)
     .transparent(true)

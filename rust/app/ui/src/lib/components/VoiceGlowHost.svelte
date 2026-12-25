@@ -49,7 +49,7 @@
 
     root.render(
       createElement(VoiceBeam, {
-        type: 'default',
+        type: 'pill',
         theme: 'dark',
         colorVariant: 'colorful',
         colors: MULTI_COLORS,
@@ -57,9 +57,6 @@
         paused: false,
         level: getLevel,
         strength: isRecording ? 1 : 0,
-        reach: 1.35,
-        spread: 1.25,
-        flow: 1.2,
         style: { width: '100%', height: '100%', display: 'block' },
         children: child,
       }),

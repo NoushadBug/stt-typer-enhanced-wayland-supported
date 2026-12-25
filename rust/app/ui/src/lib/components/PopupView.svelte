@@ -233,6 +233,7 @@
     width: 100vw;
     height: 100vh;
     padding: 0;
+    overflow: hidden;
     display: flex;
     align-items: stretch;
     justify-content: stretch;
@@ -251,11 +252,11 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 8px 11px;
+    padding: 7px 10px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 6px;
+    gap: 4px;
   }
 
   .top-row {
@@ -273,8 +274,8 @@
   }
 
   .mic-badge {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     display: flex;
     align-items: center;
