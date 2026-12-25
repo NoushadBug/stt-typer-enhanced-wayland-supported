@@ -212,7 +212,7 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 0 12px;
+    padding: 4px 12px 10px 12px;
     display: flex;
     align-items: center;
     justify-content: space-between;
