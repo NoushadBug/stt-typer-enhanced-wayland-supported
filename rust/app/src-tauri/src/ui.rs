@@ -12,9 +12,9 @@ use tauri::{
 pub const WINDOW: &str = "settings";
 pub const POPUP_WINDOW: &str = "popup";
 
-const POPUP_WIDTH: f64 = 420.0;
-const POPUP_HEIGHT: f64 = 60.0;
-const POPUP_TOP_MARGIN: i32 = 20;
+const POPUP_WIDTH: f64 = 440.0;
+const POPUP_HEIGHT: f64 = 54.0;
+const POPUP_TOP_MARGIN: i32 = 24;
 
 /// Whether the popup page is up to be told about the recording's level.
 static POPUP_LIVE: AtomicBool = AtomicBool::new(false);

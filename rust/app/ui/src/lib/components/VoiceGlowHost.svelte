@@ -44,8 +44,9 @@
       style: {
         width: '100%',
         height: '100%',
-        borderRadius: '20px',
-        background: '#1d1d1d',
+        borderRadius: '27px',
+        background: '#1b1e28',
+        border: '1px solid rgba(255, 255, 255, 0.09)',
       },
     });
 
@@ -117,6 +118,6 @@
   .voice-glow-bg {
     position: absolute;
     inset: 0;
-    border-radius: 20px;
+    border-radius: 9999px;
   }
 </style>

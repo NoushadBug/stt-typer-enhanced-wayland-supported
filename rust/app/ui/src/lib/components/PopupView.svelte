@@ -203,7 +203,7 @@
     position: relative;
     width: 100%;
     height: 100%;
-    border-radius: 20px;
+    border-radius: 9999px;
     overflow: hidden;
   }
 
@@ -212,7 +212,7 @@
     z-index: 2;
     width: 100%;
     height: 100%;
-    padding: 4px 12px 10px 12px;
+    padding: 0 12px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -222,13 +222,13 @@
   .left-info {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
     min-width: 0;
   }
 
   .mic-badge {
-    width: 26px;
-    height: 26px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -238,9 +238,9 @@
 
   .badge-recording,
   .badge-error {
-    background: rgba(220, 38, 38, 0.25);
-    border: 1px solid rgba(239, 68, 68, 0.48);
-    color: #f87171;
+    background: rgba(185, 28, 28, 0.55);
+    border: 1px solid rgba(248, 113, 113, 0.32);
+    color: #fca5a5;
   }
 
   .badge-transcribing {
@@ -262,8 +262,8 @@
   }
 
   .label {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 13.5px;
+    font-weight: 600;
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -271,7 +271,7 @@
   }
 
   .timer {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     color: #f87171;
     flex-shrink: 0;
@@ -285,23 +285,27 @@
   }
 
   .lang-pill {
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 2px 7px;
-    border-radius: 999px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     background: rgba(59, 130, 246, 0.16);
     border: 1px solid rgba(59, 130, 246, 0.45);
     color: #60a5fa;
   }
 
   .icon-btn {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -314,8 +318,8 @@
   }
 
   .control-btn {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;
