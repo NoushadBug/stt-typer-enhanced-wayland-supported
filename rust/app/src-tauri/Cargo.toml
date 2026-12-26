@@ -33,3 +33,4 @@ tempfile = "3"
 # difference a tray app can show.
 [profile.release]
 strip = true
+panic = "abort"

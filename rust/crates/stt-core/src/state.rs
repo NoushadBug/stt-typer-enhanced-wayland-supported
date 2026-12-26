@@ -5,10 +5,12 @@
 //! reported by a Rust session (and vice versa). The session writes
 //! atomically and merges into the previous contents; readers poll by mtime.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub const STATE_IDLE: &str = "idle";
@@ -24,6 +26,36 @@ pub const VALID_STATES: [&str; 5] = [
     STATE_TYPING,
     STATE_ERROR,
 ];
+
+/// Canonical session lifecycle state stored in `stt_typer_state.json`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Idle,
+    Recording,
+    Processing,
+    Typing,
+    Error,
+}
+
+/// Typed snapshot of `stt_typer_state.json`, preserving unknown fields for
+/// forward/backward compatibility with the Python tray/CLI.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StateSnapshot {
+    pub state: State,
+    #[serde(default)]
+    pub pid: Option<u32>,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub auto_type: Option<bool>,
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub updated: Option<f64>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
 
 /// Optional fields merged into the state snapshot on write.
 #[derive(Default)]
@@ -98,6 +130,13 @@ pub fn read_state() -> Option<Map<String, Value>> {
         return None;
     }
     Some(data)
+}
+
+/// Read the state file as a strongly-typed [`StateSnapshot`]. `None` when
+/// missing, corrupt, or the `state` field is not a canonical variant.
+pub fn read_snapshot() -> Option<StateSnapshot> {
+    let raw = fs::read_to_string(state_file_path()).ok()?;
+    serde_json::from_str(&raw).ok()
 }
 
 /// O(1) process-liveness check (signal 0). On non-unix systems — where

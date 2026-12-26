@@ -1,17 +1,18 @@
 //! The tray icon, its menu and the watcher that keeps both in step with the
 //! session's state file.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use stt_core::config::{Config, Language};
-use stt_core::{level, retry};
+use stt_core::{level, retry, state};
 
 use crate::actions;
 use crate::cli;
@@ -170,6 +171,28 @@ fn dispatch(app: &AppHandle, action: &str) {
     }
 }
 
+/// Cheap stat signature so the idle watcher skips parsing unchanged files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileStamp {
+    Missing,
+    Present {
+        modified: Option<SystemTime>,
+        len: u64,
+    },
+}
+
+impl FileStamp {
+    fn of(path: &Path) -> Self {
+        match std::fs::metadata(path) {
+            Ok(meta) => FileStamp::Present {
+                modified: meta.modified().ok(),
+                len: meta.len(),
+            },
+            Err(_) => FileStamp::Missing,
+        }
+    }
+}
+
 /// Follow the state file and keep the icon, the tooltip, the menu and the
 /// settings window in step — and, while a session records, feed its level to
 /// the popup. Runs until the app exits.
@@ -179,6 +202,11 @@ pub fn watch(app: AppHandle) {
     // the last language and typing mode it saw.
     let mut config = Config::default();
     let mut config_error: Option<String> = None;
+    let mut config_stamp: Option<FileStamp> = None;
+    let mut state_stamp: Option<FileStamp> = None;
+    let mut cached_snapshot: Option<state::StateSnapshot> = None;
+    let mut retry_stamp: Option<FileStamp> = None;
+    let mut retry_available = false;
     let mut shown_now: Option<View> = None;
     let mut tick = 0usize;
     // What the popup was last told, in thousandths. `None` while nothing
@@ -186,27 +214,52 @@ pub fn watch(app: AppHandle) {
     let mut level_sent: Option<u16> = None;
     let mut next_observe = Instant::now();
     let mut next_level = Instant::now();
+
+    let config_path = Config::path();
+    let state_path = state::state_file_path();
+    let retry_wav_path = retry::pending_retry_wav_path();
+
     loop {
         let now = Instant::now();
         // The state, the config and the icon keep their own cadence. Between
         // those ticks the loop only relays the level.
         if now >= next_observe {
-            match actions::load_config() {
-                Ok(loaded) => {
-                    config = loaded;
-                    if config_error.take().is_some() {
-                        log::info!("config is readable again");
+            let next_cfg_stamp = FileStamp::of(&config_path);
+            if config_stamp != Some(next_cfg_stamp) {
+                config_stamp = Some(next_cfg_stamp);
+                match actions::load_config() {
+                    Ok(loaded) => {
+                        config = loaded;
+                        if config_error.take().is_some() {
+                            log::info!("config is readable again");
+                        }
                     }
-                }
-                Err(error) => {
-                    if config_error.as_deref() != Some(error.as_str()) {
-                        log::warn!("keeping the last good config: {error}");
-                        config_error = Some(error);
+                    Err(error) => {
+                        if config_error.as_deref() != Some(error.as_str()) {
+                            log::warn!("keeping the last good config: {error}");
+                            config_error = Some(error);
+                        }
                     }
                 }
             }
-            let retry_available = retry::load_pending_retry().is_some();
-            let view = observer.observe(&config, retry_available, now);
+
+            let next_retry_stamp = FileStamp::of(&retry_wav_path);
+            if retry_stamp != Some(next_retry_stamp) {
+                retry_stamp = Some(next_retry_stamp);
+                retry_available = matches!(next_retry_stamp, FileStamp::Present { .. });
+            }
+
+            let next_state_stamp = FileStamp::of(&state_path);
+            if state_stamp != Some(next_state_stamp) {
+                state_stamp = Some(next_state_stamp);
+                cached_snapshot = match next_state_stamp {
+                    FileStamp::Present { .. } => state::read_snapshot(),
+                    FileStamp::Missing => None,
+                };
+            }
+
+            let view =
+                observer.observe_snapshot(&config, retry_available, cached_snapshot.as_ref(), now);
 
             let changed = shown_now.as_ref() != Some(&view);
 

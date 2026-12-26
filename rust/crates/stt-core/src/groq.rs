@@ -22,10 +22,7 @@ pub struct GroqProvider {
 impl GroqProvider {
     pub fn new(cfg: GroqConfig) -> Self {
         GroqProvider {
-            client: reqwest::Client::builder()
-                .user_agent("stt-typer-rs")
-                .build()
-                .expect("reqwest client"),
+            client: crate::provider::shared_http_client(),
             cfg,
             language: None,
             custom_instructions: None,

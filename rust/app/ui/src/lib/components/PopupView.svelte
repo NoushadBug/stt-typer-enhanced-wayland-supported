@@ -90,14 +90,16 @@
     }
   }
 
+  $effect(() => {
+    if (status.phase !== 'recording') return;
+    const timer = setInterval(() => {
+      elapsedSeconds += 1;
+    }, 1000);
+    return () => clearInterval(timer);
+  });
+
   onMount(() => {
     let unlisten: (() => void) | undefined;
-
-    const timer = setInterval(() => {
-      if (status.phase === 'recording') {
-        elapsedSeconds += 1;
-      }
-    }, 1000);
 
     (async () => {
       try {
@@ -127,7 +129,6 @@
     })();
 
     return () => {
-      clearInterval(timer);
       unlisten?.();
     };
   });

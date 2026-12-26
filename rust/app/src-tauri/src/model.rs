@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use stt_core::config::{Config, Language};
-use stt_core::state::{self, is_pid_alive, read_state};
+use stt_core::state::{self, is_pid_alive, State, StateSnapshot};
 
 pub const ERROR_LINGER: Duration = Duration::from_millis(2500);
 pub const ANIM_INTERVAL: Duration = Duration::from_millis(100);
@@ -140,7 +140,19 @@ impl Observer {
         self
     }
 
+    #[cfg(test)]
     pub fn observe(&mut self, config: &Config, retry_available: bool, now: Instant) -> View {
+        let snapshot = state::read_snapshot();
+        self.observe_snapshot(config, retry_available, snapshot.as_ref(), now)
+    }
+
+    pub fn observe_snapshot(
+        &mut self,
+        config: &Config,
+        retry_available: bool,
+        snapshot: Option<&StateSnapshot>,
+        now: Instant,
+    ) -> View {
         let mut view = View {
             phase: Phase::Idle,
             language: config.language,
@@ -150,38 +162,33 @@ impl Observer {
             detail: None,
         };
 
-        match read_state() {
+        match snapshot {
             Some(data) => {
-                let reported = data.get("state").and_then(|v| v.as_str());
-                let phase = match reported {
-                    Some(state::STATE_RECORDING) => Some(Phase::Recording),
-                    Some(state::STATE_PROCESSING) => Some(Phase::Transcribing),
-                    Some(state::STATE_TYPING) => Some(Phase::Typing),
-                    Some(state::STATE_ERROR) => Some(Phase::Error),
-                    _ => None,
+                let phase = match data.state {
+                    State::Recording => Some(Phase::Recording),
+                    State::Processing => Some(Phase::Transcribing),
+                    State::Typing => Some(Phase::Typing),
+                    State::Error => Some(Phase::Error),
+                    State::Idle => None,
                 };
                 if let Some(phase) = phase {
                     // A recording left behind by a killed session is stale:
                     // active states only count while their owner is alive.
                     // An error stays: its session exits right after reporting.
-                    let pid = data
-                        .get("pid")
-                        .and_then(|v| v.as_u64())
-                        .and_then(|p| u32::try_from(p).ok());
-                    if phase == Phase::Error || is_pid_alive(pid) {
+                    if phase == Phase::Error || is_pid_alive(data.pid) {
                         view.phase = phase;
                         view.running = phase.animates();
                         if let Some(language) = data
-                            .get("language")
-                            .and_then(|v| v.as_str())
+                            .language
+                            .as_deref()
                             .and_then(language_from_code)
                         {
                             view.language = language;
                         }
                         if matches!(phase, Phase::Error | Phase::Transcribing) {
                             view.detail = data
-                                .get("detail")
-                                .and_then(|v| v.as_str())
+                                .detail
+                                .as_deref()
                                 .filter(|d| !d.is_empty())
                                 .map(str::to_string);
                         }

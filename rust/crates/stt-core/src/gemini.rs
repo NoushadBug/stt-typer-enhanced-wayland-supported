@@ -166,10 +166,7 @@ pub struct GeminiHttp {
 impl GeminiHttp {
     pub fn new() -> Self {
         GeminiHttp {
-            client: reqwest::Client::builder()
-                .user_agent("stt-typer-rs")
-                .build()
-                .expect("reqwest client"),
+            client: crate::provider::shared_http_client(),
         }
     }
 }

@@ -24,10 +24,7 @@ pub struct KiloProvider {
 impl KiloProvider {
     pub fn new(cfg: KiloConfig) -> Self {
         KiloProvider {
-            client: reqwest::Client::builder()
-                .user_agent("stt-typer-rs")
-                .build()
-                .expect("reqwest client"),
+            client: crate::provider::shared_http_client(),
             cfg,
         }
     }

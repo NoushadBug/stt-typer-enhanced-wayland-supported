@@ -6,9 +6,25 @@
 //! explicit so tests can mock it.
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use crate::gemini::{GeminiBackend, GeminiRotation};
 use async_trait::async_trait;
+
+/// Shared HTTP client reused across providers so TLS state and connection
+/// pools are not rebuilt per transcription request.
+pub fn shared_http_client() -> reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent("stt-typer-rs")
+                .pool_max_idle_per_host(4)
+                .build()
+                .expect("reqwest client")
+        })
+        .clone()
+}
 
 /// Why one transcription attempt failed. The variants drive rotation:
 /// what gets marked failed and whether the chain continues.
