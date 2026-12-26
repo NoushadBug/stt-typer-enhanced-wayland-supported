@@ -8,10 +8,10 @@ export function beamInput(level: number): number {
   return Math.min(1, Math.pow(clamped, 0.65));
 }
 
-/** Low resting beam opacity when silent so the glow never vanishes completely. */
-const IDLE_STRENGTH = 0.28;
+/** Resting beam opacity when silent so the low glow stays clearly visible. */
+const IDLE_STRENGTH = 0.65;
 /** Smoothed level at which the beam reaches full strength. */
-const FULL_STRENGTH_AT = 0.18;
+const FULL_STRENGTH_AT = 0.16;
 
 /**
  * Strength of every beam layer at a smoothed level: rests at `IDLE_STRENGTH`

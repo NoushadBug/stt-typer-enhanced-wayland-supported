@@ -16,8 +16,15 @@ declare global {
     __TAURI__?: {
       core: TauriCore;
       event: TauriEvent;
+      window?: {
+        getCurrentWindow?: () => { startDragging: () => Promise<void> };
+      };
     };
   }
+}
+
+export function startWindowDrag(): void {
+  window.__TAURI__?.window?.getCurrentWindow?.().startDragging().catch(() => {});
 }
 
 function tauriCore(): TauriCore {

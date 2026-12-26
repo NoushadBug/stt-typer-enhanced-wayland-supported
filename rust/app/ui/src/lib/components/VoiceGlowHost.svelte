@@ -58,14 +58,14 @@
         active: isRecording,
         level: () => beamInput(level),
         threshold: 0,
-        idle: 0.14,
-        sensitivity: 2.2,
-        reach: 1.8,
-        spread: 1.25,
-        glowHeight: 1.45,
-        innerHeight: 1.5,
-        bloomHeight: 1.4,
-        brightness: 1.35,
+        idle: 0.28,
+        sensitivity: 2.4,
+        reach: 2.0,
+        spread: 1.3,
+        glowHeight: 1.6,
+        innerHeight: 1.7,
+        bloomHeight: 1.6,
+        brightness: 1.45,
         attack: ATTACK_SECONDS,
         release: RELEASE_SECONDS,
         onLevel: (smoothed: number) => {
@@ -122,5 +122,6 @@
     position: absolute;
     inset: 0;
     border-radius: 9999px;
+    pointer-events: none;
   }
 </style>

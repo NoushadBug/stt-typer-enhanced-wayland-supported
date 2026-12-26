@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, reportFrontendError } from '../tauri';
+  import { api, reportFrontendError, startWindowDrag } from '../tauri';
   import type { Status } from '../types';
   import VoiceGlowHost from './VoiceGlowHost.svelte';
 
@@ -112,7 +112,17 @@
 </script>
 
 <div class="popup-frame" data-tauri-drag-region>
-  <div class="popup-card" data-phase={status.phase} data-tauri-drag-region>
+  <div
+    class="popup-card"
+    role="presentation"
+    data-phase={status.phase}
+    data-tauri-drag-region
+    onpointerdown={(e) => {
+      if (e.button === 0 && !(e.target as HTMLElement).closest('button')) {
+        startWindowDrag();
+      }
+    }}
+  >
     <VoiceGlowHost phase={status.phase} />
 
     <div class="popup-content" data-tauri-drag-region>

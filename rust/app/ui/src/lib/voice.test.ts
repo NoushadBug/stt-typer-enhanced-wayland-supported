@@ -17,14 +17,14 @@ describe('beamInput', () => {
 });
 
 describe('beamStrength', () => {
-  it('keeps a low resting glow when silent instead of vanishing', () => {
-    assert.ok(beamStrength(0) > 0.2);
-    assert.ok(beamStrength(-0.1) > 0.2);
+  it('keeps a visible low resting glow when silent instead of vanishing', () => {
+    assert.ok(beamStrength(0) >= 0.6);
+    assert.ok(beamStrength(-0.1) >= 0.6);
   });
 
   it('ramps up to full strength as speech arrives', () => {
-    assert.ok(beamStrength(0.09) > beamStrength(0));
-    assert.equal(beamStrength(0.18), 1);
+    assert.ok(beamStrength(0.08) > beamStrength(0));
+    assert.equal(beamStrength(0.16), 1);
     assert.equal(beamStrength(0.9), 1);
   });
 });
