@@ -52,7 +52,7 @@
 
     root.render(
       createElement(VoiceBeam, {
-        type: 'default',
+        type: 'pill',
         theme: 'dark',
         colorVariant: 'colorful',
         active: isRecording,

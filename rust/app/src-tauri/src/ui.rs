@@ -45,7 +45,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
 /// from the user's active application.
 pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
-        let _ = window.set_size(Size::Logical(LogicalSize::new(POPUP_WIDTH, POPUP_HEIGHT)));
+        enforce_popup_size(&window);
         position_popup_top_center(app, &window);
         window.show()?;
         let _ = window.set_always_on_top(true);
@@ -84,7 +84,9 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
     .inner_size(POPUP_WIDTH, POPUP_HEIGHT)
     .min_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
     .max_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
-    .resizable(false)
+    // On Linux GTK/GNOME, `resizable(false)` locks the window to GTK's ~200px
+    // default minimum height; `resizable(true)` with min/max bounds allows 54px.
+    .resizable(true)
     .decorations(false)
     .transparent(true)
     .always_on_top(true)
@@ -93,6 +95,7 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
     .focused(false)
     .visible(shown)
     .build()?;
+    enforce_popup_size(&window);
     if shown {
         position_popup_top_center(app, &window);
         let _ = window.set_always_on_top(true);
@@ -101,6 +104,13 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
     // Closed by the window manager rather than its own button: hidden all the same.
     hide_on_close(&window, || POPUP_LIVE.store(false, Ordering::Relaxed));
     Ok(window)
+}
+
+fn enforce_popup_size(window: &WebviewWindow<Wry>) {
+    let size = Size::Logical(LogicalSize::new(POPUP_WIDTH, POPUP_HEIGHT));
+    let _ = window.set_min_size(Some(size));
+    let _ = window.set_max_size(Some(size));
+    let _ = window.set_size(size);
 }
 
 fn position_popup_top_center(app: &AppHandle, window: &WebviewWindow<Wry>) {

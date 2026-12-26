@@ -191,7 +191,8 @@
 <style>
   .popup-frame {
     width: 100vw;
-    height: 100vh;
+    height: 54px;
+    max-height: 54px;
     padding: 0;
     overflow: hidden;
     display: flex;
