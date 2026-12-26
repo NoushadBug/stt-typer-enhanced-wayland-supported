@@ -184,6 +184,20 @@
         {/each}
       </div>
     </div>
+
+    <div class="field-group" style="margin-top: 12px;">
+      <ToggleSwitch
+        id="groq-translation"
+        checked={draft.groqTranslationMode}
+        label="Enable Translation Mode"
+        description="Translate Bengali audio to English (Groq Only)"
+        onchange={(groqTranslationMode) => onChange({ ...draft, groqTranslationMode })}
+      />
+      <p class="help-text notice">
+        When enabled, transcription outputs English text instead of Bengali.
+        Bengali audio is translated to English via Groq's translations endpoint.
+      </p>
+    </div>
   {:else}
     <ToggleSwitch
       id="kilo-enabled"
