@@ -105,10 +105,13 @@ fn position_popup(app: &AppHandle, window: &WebviewWindow<Wry>) -> tauri::Result
 }
 
 fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry>> {
-    let popup_pos = PopupPositionPersist {
-        x: Arc::new(std::sync::Mutex::new(None)),
-        y: Arc::new(std::sync::Mutex::new(None)),
-    };
+    // Reuse existing popup position state if available, otherwise create fresh default
+    let popup_pos = app.try_state::<PopupPositionPersist>()
+        .clone()
+        .unwrap_or_else(|| PopupPositionPersist {
+            x: Arc::new(std::sync::Mutex::new(None)),
+            y: Arc::new(std::sync::Mutex::new(None)),
+        });
 
     let window = WebviewWindowBuilder::new(
         app,
@@ -132,7 +135,7 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
         .visible(shown)
         .build()?;
 
-    // Save position on close
+    // Save position on move
     let persisted = popup_pos.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
@@ -164,8 +167,13 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
         let _ = window.set_always_on_top(true);
         let _ = window.set_visible_on_all_workspaces(true);
     }
-    // Initialize state
-    app.try_state_insert(popup_pos).ok();
+
+    // Only insert if it's a fresh state (we created it)
+    if popup_pos.x.lock().is_err() || popup_pos.x.lock().unwrap().is_none() {
+        // This is a fresh state - try to insert it
+        let _ = app.try_state_insert(popup_pos);
+    }
+
     Ok(window)
 }
 
