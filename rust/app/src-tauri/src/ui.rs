@@ -92,6 +92,7 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
     .visible_on_all_workspaces(true)
     .skip_taskbar(true)
     .focused(false)
+    .focusable(false)
     .visible(shown)
     .build()?;
     enforce_popup_size(&window);
