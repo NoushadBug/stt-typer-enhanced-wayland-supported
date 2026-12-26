@@ -108,16 +108,16 @@ install -Dm755 stt-typer-pro-linux-x86_64 ~/.local/bin/stt-typer
    - Click **`+ Add Key`** to add one or more API keys (keys rotate automatically if one hits a limit or error).
    - For Groq, **Enable Translation Mode** is on by default so spoken Bangla converts to English when **English** is selected.
 4. Click **Save Settings**.
-5. Bind a global keyboard shortcut in your OS settings to:
-   ```bash
-   stt-typer toggle
-   ```
-   - Press once to start recording, press again to stop and transcribe.
+5. (Optional) Set a custom global keyboard shortcut:
+   - In the **Settings** window, find the **"Global Hotkey"** field.
+   - Enter your desired hotkey format (e.g., `Control+Shift+Space`, `CmdOrCtrl+Option+Space`, `Alt+Ctrl+K`).
+   - Press the hotkey in your OS to test it — it will start/stop recording immediately.
+   - The hotkey is saved automatically and works across all platforms.
 
 <p align="center">
   <img src="docs/images/settings-window.jpg" alt="stt-typer settings window" width="760" />
   <br/>
-  <sub>Settings window — choose your primary AI provider (Google Gemini, Groq, or Kilo Gateway), add/edit/remove multiple API keys for automatic rotation, switch dictation language, pick a microphone, toggle auto-type &amp; autostart, copy the global hotkey command, and add custom prompt instructions.</sub>
+  <sub>Settings window — choose your primary AI provider (Google Gemini, Groq, or Kilo Gateway), add/edit/remove multiple API keys for automatic rotation, switch dictation language, pick a microphone, toggle auto-type &amp; autostart, set a custom global hotkey, and add custom prompt instructions.</sub>
 </p>
 
 ---
