@@ -21,6 +21,7 @@ use crate::gemini::{GeminiHttp, GeminiRotation};
 use crate::groq::GroqProvider;
 use crate::inject::{self, InjectOutcome};
 use crate::kilo::KiloProvider;
+use crate::level;
 use crate::prompt::compose_prompt;
 use crate::provider::{transcribe_with_chain, ChainSuccess, TranscriptionProvider};
 use crate::retry;
@@ -69,6 +70,9 @@ pub async fn run_session(cfg: Config, retry_mode: bool) -> Result<()> {
             ""
         },
     );
+    // The popup follows the level file from the moment the state says
+    // "recording", so it is taken over first.
+    let mut loudness = level::Feed::open();
     report(state::STATE_RECORDING, language, cfg.auto_type, None);
 
     if audio::ensure_mic_volume() {
@@ -82,9 +86,15 @@ pub async fn run_session(cfg: Config, retry_mode: bool) -> Result<()> {
 
     let recording = {
         let stop = stop.clone();
-        let result = tokio::task::spawn_blocking(move || audio::record_until(&stop))
-            .await
-            .context("recording task panicked")?;
+        let result = tokio::task::spawn_blocking(move || {
+            audio::record_until(&stop, |rms| {
+                if let Some(feed) = loudness.as_mut() {
+                    feed.push(rms);
+                }
+            })
+        })
+        .await
+        .context("recording task panicked")?;
         match result {
             Ok(rec) => rec,
             Err(e) => {

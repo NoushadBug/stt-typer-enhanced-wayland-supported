@@ -1,4 +1,4 @@
-import type { AppInfo, Language, Settings, Status } from './types';
+import type { AppInfo, Language, Page, Settings, Status } from './types';
 
 interface TauriCore {
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
@@ -60,11 +60,16 @@ export const api = {
   quitTray: () => tauriCore().invoke<void>('quit_tray'),
   openSettings: () => tauriCore().invoke<void>('open_settings'),
   hidePopup: () => tauriCore().invoke<void>('hide_popup'),
-  frontendReady: () => tauriCore().invoke<boolean>('frontend_ready'),
+  /** Announce the page; the reply says whether to run the self-test (`--selftest`). */
+  frontendReady: (page: Page) => tauriCore().invoke<boolean>('frontend_ready', { page }),
   selftestReport: (ok: boolean, message: string) =>
     tauriCore().invoke<void>('selftest_report', { ok, message }),
+  selftestLevel: (seen: number) => tauriCore().invoke<void>('selftest_level', { seen }),
   onStatusChanged: (handler: (status: Status) => void) =>
     tauriEvent().listen<Status>('status-changed', (event) => handler(event.payload)),
+  /** The recording session's loudness, 0..1, while it records. */
+  onLevelChanged: (handler: (level: number) => void) =>
+    tauriEvent().listen<number>('level-changed', (event) => handler(event.payload)),
 };
 
 /**

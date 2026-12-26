@@ -124,7 +124,7 @@
           status = next;
         });
 
-        const shouldSelfTest = await api.frontendReady();
+        const shouldSelfTest = await api.frontendReady('settings');
         if (shouldSelfTest) {
           await runSelfTest();
         }

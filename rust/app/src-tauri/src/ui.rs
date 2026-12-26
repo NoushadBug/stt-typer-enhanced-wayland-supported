@@ -2,6 +2,8 @@
 //! talk to `commands.rs`. Both are created lazily and hidden on close so they
 //! reopen immediately without reloading WebKitGTK.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{
     AppHandle, LogicalSize, Manager, PhysicalPosition, Size, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent, Wry,
@@ -13,6 +15,13 @@ pub const POPUP_WINDOW: &str = "popup";
 const POPUP_WIDTH: f64 = 420.0;
 const POPUP_HEIGHT: f64 = 60.0;
 const POPUP_TOP_MARGIN: i32 = 20;
+
+/// Whether the popup page is up to be told about the recording's level.
+static POPUP_LIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn popup_is_live() -> bool {
+    POPUP_LIVE.load(Ordering::Relaxed)
+}
 
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(WINDOW) {
@@ -28,7 +37,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .resizable(true)
         .build()?;
-    hide_on_close(&window);
+    hide_on_close(&window, || {});
     Ok(())
 }
 
@@ -41,8 +50,31 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
         window.show()?;
         let _ = window.set_always_on_top(true);
         let _ = window.set_visible_on_all_workspaces(true);
+        POPUP_LIVE.store(true, Ordering::Relaxed);
         return Ok(());
     }
+    popup_window(app, true)?;
+    POPUP_LIVE.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+pub fn hide_popup(app: &AppHandle) {
+    POPUP_LIVE.store(false, Ordering::Relaxed);
+    if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
+        if let Err(error) = window.hide() {
+            log::error!("could not hide the recording popup: {error}");
+        }
+    }
+}
+
+/// The same popup page, never shown, for `--selftest`.
+pub fn open_popup_hidden(app: &AppHandle) -> tauri::Result<()> {
+    popup_window(app, false)?;
+    POPUP_LIVE.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry>> {
     let window = WebviewWindowBuilder::new(
         app,
         POPUP_WINDOW,
@@ -59,20 +91,16 @@ pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     .visible_on_all_workspaces(true)
     .skip_taskbar(true)
     .focused(false)
+    .visible(shown)
     .build()?;
-    position_popup_top_center(app, &window);
-    let _ = window.set_always_on_top(true);
-    let _ = window.set_visible_on_all_workspaces(true);
-    hide_on_close(&window);
-    Ok(())
-}
-
-pub fn hide_popup(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
-        if let Err(error) = window.hide() {
-            log::error!("could not hide the recording popup: {error}");
-        }
+    if shown {
+        position_popup_top_center(app, &window);
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_visible_on_all_workspaces(true);
     }
+    // Closed by the window manager rather than its own button: hidden all the same.
+    hide_on_close(&window, || POPUP_LIVE.store(false, Ordering::Relaxed));
+    Ok(window)
 }
 
 fn position_popup_top_center(app: &AppHandle, window: &WebviewWindow<Wry>) {
@@ -93,11 +121,13 @@ pub fn open_hidden(app: &AppHandle) -> tauri::Result<()> {
         .title("stt-typer settings")
         .visible(false)
         .build()?;
-    hide_on_close(&window);
+    hide_on_close(&window, || {});
     Ok(())
 }
 
-fn hide_on_close(window: &WebviewWindow<Wry>) {
+/// Closing only hides the page, so it reopens at once. `after` runs once it
+/// is out of sight.
+fn hide_on_close(window: &WebviewWindow<Wry>, after: impl Fn() + Send + 'static) {
     let hidden = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
@@ -106,6 +136,7 @@ fn hide_on_close(window: &WebviewWindow<Wry>) {
             if let Err(error) = hidden.hide() {
                 log::error!("could not hide window: {error}");
             }
+            after();
         }
     });
 }

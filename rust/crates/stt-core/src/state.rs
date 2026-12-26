@@ -35,9 +35,16 @@ pub struct StateFields<'a> {
     pub pid: Option<u32>,
 }
 
+/// Where the session and the tray meet: the user's runtime directory, or
+/// `/tmp` without one.
+pub(crate) fn runtime_dir() -> PathBuf {
+    std::env::var("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("/tmp"))
+}
+
 pub fn state_file_path() -> PathBuf {
-    let base = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".to_string());
-    PathBuf::from(base).join("stt_typer_state.json")
+    runtime_dir().join("stt_typer_state.json")
 }
 
 /// Atomically merge-update the state file. Never fails the caller: errors

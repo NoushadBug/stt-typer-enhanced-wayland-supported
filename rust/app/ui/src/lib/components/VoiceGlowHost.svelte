@@ -3,23 +3,37 @@
   import { createElement } from 'react';
   import { createRoot, type Root } from 'react-dom/client';
   import { VoiceBeam } from 'voice-glow';
+  import { api, reportFrontendError } from '../tauri';
   import type { Phase } from '../types';
+  import { beamInput, beamStrength } from '../voice';
 
   interface Props {
     phase: Phase;
   }
 
+  // How fast the beam follows the level: up almost at once, down within a
+  // pause. The library's defaults suit a slow "breathing" presence instead.
+  const ATTACK_SECONDS = 0.05;
+  const RELEASE_SECONDS = 0.15;
+
   let { phase }: Props = $props();
   let hostEl: HTMLDivElement | undefined = $state();
   let root: Root | null = null;
+  // The loudness the session last reported, 0..1. The beam reads it every
+  // frame, so it is a plain variable: a reading never re-renders anything.
+  let level = 0;
+  // `--selftest` only: reports what the beam would draw for a level just received.
+  let probe: ((seen: number) => void) | undefined;
+  let beamEl: HTMLElement | undefined;
 
-  let animPhase = 0;
-  function getLevel(): number {
-    if (phase !== 'recording') return 0;
-    animPhase += 0.16;
-    const phrase = 0.6 + 0.35 * Math.sin(animPhase * 0.7);
-    const syllable = Math.abs(Math.sin(animPhase * 2.3 + Math.sin(animPhase * 0.9)));
-    return Math.min(1, Math.max(0.25, phrase * (0.45 + 0.55 * syllable)));
+  // Only a recording has a loudness; none of one may outlive it.
+  $effect(() => {
+    if (phase !== 'recording') level = 0;
+  });
+
+  function setStrength(strength: number) {
+    beamEl ??= hostEl?.querySelector<HTMLElement>('[data-voice-beam]') ?? undefined;
+    beamEl?.style.setProperty('--voice-strength', strength.toFixed(3));
   }
 
   function renderBeam() {
@@ -41,7 +55,18 @@
         theme: 'dark',
         colorVariant: 'colorful',
         active: isRecording,
-        level: getLevel,
+        level: () => beamInput(level),
+        // The session gates its level against room noise already, and a
+        // pause must show nothing at all: no threshold of the beam's own, no
+        // floor under it.
+        threshold: 0,
+        idle: 0,
+        attack: ATTACK_SECONDS,
+        release: RELEASE_SECONDS,
+        onLevel: (smoothed: number) => {
+          // The beam reports its smoothed level every frame; its strength follows it.
+          if (phase === 'recording') setStrength(beamStrength(smoothed));
+        },
         strength: isRecording ? 1 : 0,
         style: { width: '100%', height: '100%', display: 'block' },
         children: child,
@@ -58,7 +83,28 @@
     if (!hostEl) return;
     root = createRoot(hostEl);
     renderBeam();
+
+    let unlisten: (() => void) | undefined;
+    let seen: number | undefined;
+    (async () => {
+      try {
+        unlisten = await api.onLevelChanged((next) => {
+          level = next;
+          seen = beamInput(next);
+          probe?.(seen);
+        });
+        if (await api.frontendReady('popup')) {
+          // The level may have arrived before the tray said this is a self-test.
+          probe = (value) => void api.selftestLevel(value).catch(reportFrontendError);
+          if (seen !== undefined) probe(seen);
+        }
+      } catch (error) {
+        reportFrontendError(error);
+      }
+    })();
+
     return () => {
+      unlisten?.();
       root?.unmount();
       root = null;
     };

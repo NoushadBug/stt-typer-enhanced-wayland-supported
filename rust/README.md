@@ -98,8 +98,9 @@ rust/app/smoke-test/run.sh                # tray end to end, isolated
 The smoke test runs the real tray binary against a scratch home and config,
 a private D-Bus session with a stand-in tray host, and a stub `stt-typer`
 first on PATH — so it never records, touches the clipboard or reaches your
-settings. It checks the settings page (through the real webview), the exact
-icon shown in every state, the menu labels and ticks, when *Retry* is offered,
+settings. It checks the settings page and that a recording's level reaches
+the popup (both through the real webview), the exact icon shown in every
+state, the menu labels and ticks, when *Retry* is offered,
 that the menu's clicks reach the CLI or the config, and that a second launch
 adds no second tray item. It needs
 `gdbus`, `busctl`, `dbus-daemon`, Python with Pillow and a Python with the

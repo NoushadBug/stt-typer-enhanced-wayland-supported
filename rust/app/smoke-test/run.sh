@@ -79,7 +79,7 @@ until grep -q "fake watcher ready" "$T/watcher.log" 2>/dev/null; do
 done
 
 # ---------------------------------------------------------------- 1. selftest
-echo "== 1. --selftest: CLI bridge + settings page, headless"
+echo "== 1. --selftest: CLI bridge + settings page + recording popup, headless"
 : > "$SMOKE_CLI_LOG"
 (cd "$T" && env -u APPDIR -u APPIMAGE HOME="$T/home" "$TRAY" --selftest >"$T/selftest.out" 2>&1)
 code=$?
@@ -90,6 +90,7 @@ for sub in toggle last retry; do
 done
 pass "selftest passed; the tray ran the stub CLI for: $(tr '\n' ' ' < "$SMOKE_CLI_LOG")"
 grep -E "selftest page:" "$LOG" | tail -1 | sed 's/^/      /'
+grep -E "selftest popup:" "$LOG" | tail -1 | sed 's/^/      /'
 
 # --------------------------------------------- 2. what the tray displays
 echo "== 2. the tray follows the state file and the config"

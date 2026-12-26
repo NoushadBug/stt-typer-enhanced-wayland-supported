@@ -7,13 +7,15 @@
 //! before recording (port of `check_and_set_mic_volume`, main.py:279).
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+use crate::level;
 
 pub const TARGET_RATE: u32 = 16_000;
 
@@ -23,11 +25,25 @@ pub struct Recording {
     pub samples: Vec<i16>,
 }
 
-/// Record from the default input device until `stop` becomes true.
+/// How long a device that has delivered nothing keeps its last reading: its
+/// chunks are merely longer than a tick. (cpal's default period is 25 ms.)
+const LEVEL_HOLD: Duration = Duration::from_millis(200);
+/// The audio thread's loudness is a mean square in these units, which still
+/// counts a floor at -100 dBFS.
+const MEAN_SQUARE_UNIT: f32 = 1.0 / 2147483648.0;
+/// The word the audio thread and the loop share: a count of chunks in its
+/// upper half, the loudest mean square since the loop last read in its lower.
+const ONE_CHUNK: u64 = 1 << 32;
+const CHUNK_COUNT: u64 = 0xFFFF_FFFF_0000_0000;
+
+/// Record from the default input device until `stop` becomes true, calling
+/// `on_level` every [`level::TICK`] with the loudness since the last call
+/// (RMS, 0..1) — the loudest stretch of it, so a short syllable is never
+/// missed between two ticks.
 ///
-/// Blocks the calling thread; poll cadence 50 ms. The stream is dropped
-/// (flushing cpal's internal buffers) before returning.
-pub fn record_until(stop: &AtomicBool) -> Result<Recording> {
+/// Blocks the calling thread. The stream is dropped (flushing cpal's internal
+/// buffers) before returning.
+pub fn record_until(stop: &AtomicBool, mut on_level: impl FnMut(f32)) -> Result<Recording> {
     let host = cpal::default_host();
     let device = host
         .default_input_device()
@@ -46,21 +62,31 @@ pub fn record_until(stop: &AtomicBool) -> Result<Recording> {
 
     // f32 is the common internal currency; i16 devices are widened.
     let samples: Arc<Mutex<Vec<f32>>> = Arc::new(Mutex::new(Vec::new()));
+    // What the loop reads the level from; the audio thread only ever raises it.
+    let heard = Arc::new(AtomicU64::new(0));
     let err_fn = |e| log::error!("audio stream error: {e}");
 
     let sink = samples.clone();
+    let raised = heard.clone();
     let stream = match supported.sample_format() {
         cpal::SampleFormat::F32 => device.build_input_stream(
             &cfg,
-            move |data: &[f32], _| sink.lock().unwrap().extend_from_slice(data),
+            move |data: &[f32], _| {
+                let energy: f32 = data.iter().map(|s| s * s).sum();
+                sink.lock().unwrap().extend_from_slice(data);
+                note_chunk(&raised, energy, data.len());
+            },
             err_fn,
             None,
         )?,
         cpal::SampleFormat::I16 => device.build_input_stream(
             &cfg,
             move |data: &[i16], _| {
+                let wide = |s: i16| s as f32 / i16::MAX as f32;
+                let energy: f32 = data.iter().map(|&s| wide(s).powi(2)).sum();
                 let mut buf = sink.lock().unwrap();
-                buf.extend(data.iter().map(|&s| s as f32 / i16::MAX as f32));
+                buf.extend(data.iter().map(|&s| wide(s)));
+                note_chunk(&raised, energy, data.len());
             },
             err_fn,
             None,
@@ -69,8 +95,10 @@ pub fn record_until(stop: &AtomicBool) -> Result<Recording> {
     };
     stream.play().context("starting the microphone stream")?;
 
+    let mut loudness = Loudness::default();
     while !stop.load(Ordering::SeqCst) {
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(level::TICK);
+        on_level(loudness.measure(&heard));
     }
     drop(stream);
 
@@ -86,6 +114,59 @@ pub fn record_until(stop: &AtomicBool) -> Result<Recording> {
     let mono = downmix_mono(raw, channels);
     let out = resample(mono, rate, TARGET_RATE);
     Ok(Recording { samples: out })
+}
+
+/// The audio thread's share for one chunk. The word it raises counts the
+/// chunks in its upper half and holds the loudest mean square since the loop
+/// last read in its lower half — together, so the two always agree.
+fn note_chunk(heard: &AtomicU64, energy: f32, samples: usize) {
+    let mean_square = (energy / samples.max(1) as f32 / MEAN_SQUARE_UNIT) as u32;
+    // One more chunk, and a level that only ever rises. Lock-free: retried
+    // only if the loop reads in between.
+    let mut word = heard.load(Ordering::Relaxed);
+    loop {
+        let next = (word & CHUNK_COUNT).wrapping_add(ONE_CHUNK)
+            | u64::from((word as u32).max(mean_square));
+        match heard.compare_exchange_weak(word, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => break,
+            Err(current) => word = current,
+        }
+    }
+}
+
+/// The loop's reading of the audio thread's level, one tick at a time.
+#[derive(Default)]
+struct Loudness {
+    /// How many chunks the audio thread had delivered at the last reading.
+    chunks: u32,
+    /// RMS of the loudest chunk of the last tick that had one.
+    rms: f32,
+    /// How long the device has delivered nothing.
+    quiet_for: Duration,
+}
+
+impl Loudness {
+    /// The loudest chunk since the last call. A tick without a chunk repeats
+    /// the last reading until the device has been quiet for [`LEVEL_HOLD`];
+    /// a chunk of digital silence is silence at once.
+    fn measure(&mut self, heard: &AtomicU64) -> f32 {
+        // Takes the level and leaves the count, in one step.
+        let word = heard.fetch_and(CHUNK_COUNT, Ordering::Relaxed);
+        let chunks = (word >> 32) as u32;
+        let mean_square = (word as u32) as f32 * MEAN_SQUARE_UNIT;
+        if chunks != self.chunks {
+            self.chunks = chunks;
+            self.rms = mean_square.sqrt();
+            self.quiet_for = Duration::ZERO;
+        } else {
+            self.quiet_for += level::TICK;
+        }
+        if self.quiet_for >= LEVEL_HOLD {
+            0.0
+        } else {
+            self.rms
+        }
+    }
 }
 
 /// Doctor helper: name of the default input device, or None.
@@ -255,6 +336,38 @@ mod tests {
     fn downmix_mono_passthrough() {
         let mono = downmix_mono(vec![0.25, 0.75], 1);
         assert_eq!(mono, vec![0.25, 0.75]);
+    }
+
+    #[test]
+    fn the_level_is_the_loudest_chunk_and_holds_while_the_device_is_quiet() {
+        let heard = AtomicU64::new(0);
+        let mut loudness = Loudness::default();
+        assert_eq!(loudness.measure(&heard), 0.0, "nothing delivered yet");
+
+        // Two chunks since the last tick, the quieter one last: the louder counts.
+        note_chunk(&heard, 0.25 * 480.0, 480);
+        note_chunk(&heard, 0.01 * 480.0, 480);
+        assert_eq!(loudness.measure(&heard), 0.5);
+
+        // Ticks without a chunk repeat the reading, up to the hold: eight
+        // quiet ticks in all make 200 ms.
+        let hold_ticks = LEVEL_HOLD.as_millis() / level::TICK.as_millis();
+        for quiet in 1..hold_ticks {
+            assert_eq!(loudness.measure(&heard), 0.5, "quiet tick {quiet}");
+        }
+        assert_eq!(loudness.measure(&heard), 0.0, "the device is gone");
+
+        // A chunk of digital silence is silence at once, with no hold.
+        note_chunk(&heard, 0.25 * 480.0, 480);
+        assert_eq!(loudness.measure(&heard), 0.5);
+        note_chunk(&heard, 0.0, 480);
+        assert_eq!(loudness.measure(&heard), 0.0);
+        // An empty chunk adds nothing and cancels nothing.
+        note_chunk(&heard, 0.0, 0);
+        assert_eq!(loudness.measure(&heard), 0.0);
+        note_chunk(&heard, 0.25 * 480.0, 480);
+        note_chunk(&heard, 0.0, 0);
+        assert_eq!(loudness.measure(&heard), 0.5);
     }
 
     #[test]

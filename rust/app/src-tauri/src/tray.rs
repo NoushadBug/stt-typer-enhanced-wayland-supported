@@ -11,13 +11,16 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use stt_core::config::{Config, Language};
-use stt_core::retry;
+use stt_core::{level, retry};
 
 use crate::actions;
 use crate::cli;
 use crate::icons;
-use crate::model::{Observer, Status, View, ANIM_INTERVAL, POLL_INTERVAL};
+use crate::model::{Observer, Phase, Status, View, ANIM_INTERVAL, POLL_INTERVAL};
 use crate::ui;
+
+/// The event the popup is told the recording's level on.
+pub const LEVEL_EVENT: &str = "level-changed";
 
 pub struct MenuItems {
     toggle: MenuItem<Wry>,
@@ -168,7 +171,8 @@ fn dispatch(app: &AppHandle, action: &str) {
 }
 
 /// Follow the state file and keep the icon, the tooltip, the menu and the
-/// settings window in step. Runs until the app exits.
+/// settings window in step — and, while a session records, feed its level to
+/// the popup. Runs until the app exits.
 pub fn watch(app: AppHandle) {
     let mut observer = Observer::default();
     // Kept when the config becomes unreadable, so the tray keeps showing
@@ -177,69 +181,123 @@ pub fn watch(app: AppHandle) {
     let mut config_error: Option<String> = None;
     let mut shown_now: Option<View> = None;
     let mut tick = 0usize;
+    // What the popup was last told, in thousandths. `None` while nothing
+    // records, so the first reading of the next recording always goes out.
+    let mut level_sent: Option<u16> = None;
+    let mut next_observe = Instant::now();
+    let mut next_level = Instant::now();
     loop {
-        match actions::load_config() {
-            Ok(loaded) => {
-                config = loaded;
-                if config_error.take().is_some() {
-                    log::info!("config is readable again");
+        let now = Instant::now();
+        // The state, the config and the icon keep their own cadence. Between
+        // those ticks the loop only relays the level.
+        if now >= next_observe {
+            match actions::load_config() {
+                Ok(loaded) => {
+                    config = loaded;
+                    if config_error.take().is_some() {
+                        log::info!("config is readable again");
+                    }
+                }
+                Err(error) => {
+                    if config_error.as_deref() != Some(error.as_str()) {
+                        log::warn!("keeping the last good config: {error}");
+                        config_error = Some(error);
+                    }
                 }
             }
-            Err(error) => {
-                if config_error.as_deref() != Some(error.as_str()) {
-                    log::warn!("keeping the last good config: {error}");
-                    config_error = Some(error);
+            let retry_available = retry::load_pending_retry().is_some();
+            let view = observer.observe(&config, retry_available, now);
+
+            let changed = shown_now.as_ref() != Some(&view);
+
+            if changed {
+                log::info!(
+                    "state: {} (language={}, running={}, retry available={})",
+                    view.phase.label(),
+                    view.language.code(),
+                    view.running,
+                    view.retry_available
+                );
+                let status = Status::of(&view, cli::is_available());
+                remember(&app, &status);
+                if let Err(error) = app.emit("status-changed", status) {
+                    log::debug!("could not notify the settings window: {error}");
                 }
+                let updated = view.clone();
+                on_main(&app, move |app| {
+                    update_menu(app, &updated);
+                    if updated.phase == Phase::Idle {
+                        ui::hide_popup(app);
+                    } else if let Err(error) = ui::open_popup(app) {
+                        log::error!("could not open the recording popup: {error}");
+                    }
+                });
             }
-        }
-        let retry_available = retry::load_pending_retry().is_some();
-        let view = observer.observe(&config, retry_available, Instant::now());
 
-        let changed = shown_now.as_ref() != Some(&view);
-
-        if changed {
-            log::info!(
-                "state: {} (language={}, running={}, retry available={})",
-                view.phase.label(),
-                view.language.code(),
-                view.running,
-                view.retry_available
-            );
-            let status = Status::of(&view, cli::is_available());
-            remember(&app, &status);
-            if let Err(error) = app.emit("status-changed", status) {
-                log::debug!("could not notify the settings window: {error}");
+            // The icon changes whenever the view does — including to a static
+            // state such as error or idle — and on every frame while animating.
+            let animate = view.phase.animates();
+            if changed || animate {
+                let framed = view.clone();
+                let frame = tick;
+                on_main(&app, move |app| update_icon(app, &framed, frame));
             }
-            let updated = view.clone();
-            on_main(&app, move |app| {
-                update_menu(app, &updated);
-                if updated.phase == crate::model::Phase::Idle {
-                    ui::hide_popup(app);
-                } else if let Err(error) = ui::open_popup(app) {
-                    log::error!("could not open the recording popup: {error}");
-                }
-            });
+            if animate {
+                tick = tick.wrapping_add(1);
+            }
+
+            shown_now = Some(view);
+            next_observe = now
+                + if animate {
+                    ANIM_INTERVAL
+                } else {
+                    POLL_INTERVAL
+                };
         }
 
-        // The icon changes whenever the view does — including to a static
-        // state such as error or idle — and on every frame while animating.
-        let animate = view.phase.animates();
-        if changed || animate {
-            let framed = view.clone();
-            let frame = tick;
-            on_main(&app, move |app| update_icon(app, &framed, frame));
-        }
-        if animate {
-            tick = tick.wrapping_add(1);
+        // The level only matters to a popup that is up to be shown it.
+        let listening = shown_now
+            .as_ref()
+            .is_some_and(|view| view.phase == Phase::Recording)
+            && ui::popup_is_live();
+        if !listening {
+            // Nothing to tell; when the popup is back, the level in hand goes out first.
+            level_sent = None;
+        } else if now >= next_level {
+            relay_level(&app, &mut level_sent);
+            next_level = now + level::TICK;
         }
 
-        shown_now = Some(view);
-        thread::sleep(if animate {
-            ANIM_INTERVAL
-        } else {
-            POLL_INTERVAL
-        });
+        let mut until = next_observe;
+        if listening {
+            until = until.min(next_level);
+        }
+        thread::sleep(until.saturating_duration_since(Instant::now()));
     }
+}
+
+/// Send the popup the session's level, when it says something new. `sent` is
+/// what the popup was last told.
+fn relay_level(app: &AppHandle, sent: &mut Option<u16>) {
+    let Some(level) = level_to_send(*sent, level::read()) else {
+        return;
+    };
+    *sent = Some(thousandths(level));
+    if let Err(error) = app.emit_to(ui::POPUP_WINDOW, LEVEL_EVENT, level) {
+        log::debug!("could not send the level to the popup: {error}");
+    }
+}
+
+/// The level to send, if the popup has not had it. A file that says nothing
+/// is silence, and so is no file at all.
+fn level_to_send(sent: Option<u16>, reading: Option<f32>) -> Option<f32> {
+    let level = reading.unwrap_or(0.0);
+    (sent != Some(thousandths(level))).then_some(level)
+}
+
+/// The level file carries thousandths; a finer difference is not worth an event.
+fn thousandths(level: f32) -> u16 {
+    (level.clamp(0.0, 1.0) * 1000.0).round() as u16
 }
 
 /// Tray and menu updates go through the event loop's thread, whichever
@@ -289,5 +347,23 @@ fn update_icon(app: &AppHandle, view: &View, tick: usize) {
         if !ICON_ERROR_LOGGED.swap(true, Ordering::SeqCst) {
             log::error!("could not update the tray icon: {error}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_popup_hears_a_level_once_and_then_only_when_it_changes() {
+        // The first reading of a recording always goes out, silence included.
+        assert_eq!(level_to_send(None, Some(0.42)), Some(0.42));
+        assert_eq!(level_to_send(None, None), Some(0.0));
+        // Within a thousandth is the same level.
+        assert_eq!(level_to_send(Some(420), Some(0.4204)), None);
+        assert_eq!(level_to_send(Some(420), Some(0.43)), Some(0.43));
+        // A file gone or unreadable is silence, once.
+        assert_eq!(level_to_send(Some(420), None), Some(0.0));
+        assert_eq!(level_to_send(Some(0), None), None);
     }
 }

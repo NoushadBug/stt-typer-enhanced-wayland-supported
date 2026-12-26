@@ -1,5 +1,6 @@
-//! Commands the settings page calls through `invoke`.
+//! Commands the settings page and the popup call through `invoke`.
 
+use serde::Deserialize;
 use stt_core::config::Language;
 use tauri::AppHandle;
 
@@ -104,11 +105,29 @@ pub fn hide_popup(app: AppHandle) {
     crate::ui::hide_popup(&app);
 }
 
+/// A page that talks to the tray.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Page {
+    Settings,
+    Popup,
+}
+
+impl Page {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Page::Settings => "settings",
+            Page::Popup => "popup",
+        }
+    }
+}
+
 /// The page announces itself; the reply tells it whether to run its
 /// self-test (only under `--selftest`).
 #[tauri::command]
-pub fn frontend_ready() -> bool {
-    log::info!("settings page loaded");
+pub fn frontend_ready(page: Page) -> bool {
+    log::info!("{} page loaded", page.name());
+    selftest::page_loaded(&page);
     selftest::enabled()
 }
 
@@ -120,4 +139,10 @@ pub fn frontend_error(message: String) {
 #[tauri::command]
 pub fn selftest_report(app: AppHandle, ok: bool, message: String) {
     selftest::page_reported(app, ok, message);
+}
+
+/// `--selftest`: the popup reports the level it would draw.
+#[tauri::command]
+pub fn selftest_level(seen: f64) {
+    selftest::level_reported(seen);
 }

@@ -4,6 +4,9 @@ export type Phase = 'idle' | 'recording' | 'transcribing' | 'typing' | 'error';
 
 export type ProviderTab = 'gemini' | 'groq' | 'kilo';
 
+/** A page that talks to the tray: the settings window, or the recording popup. */
+export type Page = 'settings' | 'popup';
+
 export interface Settings {
   language: Language;
   autoType: boolean;

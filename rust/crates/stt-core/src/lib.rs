@@ -6,6 +6,7 @@
 //! * [`config`]   — user settings at `~/.config/stt-typer/config.toml`
 //! * [`state`]    — shared state file with the tray (same schema as the
 //!   Python `stt_tray` daemon)
+//! * [`level`]    — the loudness of a running recording, for the tray's popup
 //! * [`prompt`]   — built-in formatting rules + user custom instructions
 //! * [`audio`]    — microphone recording via cpal → 16 kHz mono WAV
 //! * [`provider`] — transcription trait, error classification, chain runner
@@ -24,6 +25,7 @@ pub mod gemini;
 pub mod groq;
 pub mod inject;
 pub mod kilo;
+pub mod level;
 pub mod prompt;
 pub mod provider;
 pub mod retry;

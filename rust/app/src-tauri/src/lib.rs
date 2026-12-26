@@ -79,6 +79,7 @@ pub fn run() {
             commands::frontend_ready,
             commands::frontend_error,
             commands::selftest_report,
+            commands::selftest_level,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

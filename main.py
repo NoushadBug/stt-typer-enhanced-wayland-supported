@@ -1,6 +1,8 @@
 import argparse
+import array
 import json
 import logging
+import math
 import os
 import random
 import shutil
@@ -503,7 +505,114 @@ def clear_pending_retry():
             pass
 
 
-def record_audio():
+# --- Live loudness for the tray's recording popup ---------------------------
+# The tray's popup follows a level file next to the tray's state file: one
+# short line this process rewrites while its loudness changes, and removes
+# when the recording ends. The Rust engine publishes the same file and
+# measures the same way (rust/crates/stt-core/src/level.rs), so the popup
+# follows a session from either engine.
+LEVEL_FILE = os.path.join(
+    os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "stt_typer_level"
+)
+# The noise floor starts here (dBFS, RMS): above the noise of most rooms, so
+# a recording never opens on room noise, and low enough for speech to clear
+# it at once. It is learned as the recording goes, and never leaves these
+# bounds: however long near-silence goes on it stops at the minimum, and
+# nothing louder than the maximum is learned as "the room".
+LEVEL_FLOOR_START_DB = -40.0
+LEVEL_FLOOR_MIN_DB = -70.0
+LEVEL_FLOOR_MAX_DB = -40.0
+# How fast the floor may move, dB per second. Down quickly (a quiet moment is
+# proof) and up slowly, so that speech is not mistaken for the room.
+LEVEL_FLOOR_DOWN_DB_PER_S = 80.0
+LEVEL_FLOOR_UP_DB_PER_S = 8.0
+# Sound within this of the floor is the room, not the speaker; the level
+# reads 1 this far above that.
+LEVEL_GATE_MARGIN_DB = 7.0
+LEVEL_RANGE_DB = 24.0
+
+
+def _chunk_rms(data: bytes) -> float:
+    """RMS of a chunk of 16-bit samples, 0..1 (full scale)."""
+    samples = array.array("h")
+    samples.frombytes(data[: len(data) // 2 * 2])
+    if not samples:
+        return 0.0
+    # Exact integer dot product, in C.
+    return math.sqrt(math.sumprod(samples, samples) / len(samples)) / 32768.0
+
+
+class LevelFeed:
+    """Publishes how loud the recording is above the room (0..1) for the tray.
+
+    Owns the level file for as long as the recording runs. Nothing here may
+    ever fail the recording: any problem just ends the level.
+    """
+
+    def __init__(self):
+        self._floor_db = LEVEL_FLOOR_START_DB
+        self._written = None
+        self._file = None
+        try:
+            # Truncated first: the popup must not open on the last loud moment
+            # of the recording before.
+            self._file = open(LEVEL_FILE, "w")
+            self._publish(0.0)
+        except OSError as e:
+            logger.warning(f"Could not open the level file: {e}")
+            self.close()
+
+    def push(self, data: bytes, elapsed: float):
+        """Note one chunk of 16-bit samples, read `elapsed` seconds after the last."""
+        if self._file is None:
+            return
+        try:
+            rms = _chunk_rms(data)
+            if not (rms > 0.0 and math.isfinite(rms)):
+                # No signal at all. It shows nothing, and says nothing about
+                # the room: it is not learned from.
+                level = 0.0
+            else:
+                db = 20.0 * math.log10(rms)
+                if db < self._floor_db:
+                    drift = -LEVEL_FLOOR_DOWN_DB_PER_S * elapsed
+                else:
+                    drift = LEVEL_FLOOR_UP_DB_PER_S * elapsed
+                self._floor_db = min(
+                    LEVEL_FLOOR_MAX_DB, max(LEVEL_FLOOR_MIN_DB, self._floor_db + drift)
+                )
+                level = min(
+                    1.0,
+                    max(0.0, (db - self._floor_db - LEVEL_GATE_MARGIN_DB) / LEVEL_RANGE_DB),
+                )
+            self._publish(level)
+        except Exception as e:  # never at the cost of the recording
+            logger.warning(f"Could not publish the level: {e}")
+            self.close()
+
+    def _publish(self, level: float):
+        thousandths = round(level * 1000)
+        if self._written == thousandths:
+            return
+        # A line of fixed width, rewritten in place.
+        self._file.seek(0)
+        self._file.write(f"{level:.3f}\n")
+        self._file.flush()
+        self._written = thousandths
+
+    def close(self):
+        """The recording is over: the file goes with it."""
+        f, self._file = self._file, None
+        if f is None:
+            return
+        try:
+            f.close()
+            os.remove(LEVEL_FILE)
+        except OSError:
+            pass
+
+
+def record_audio(level: LevelFeed):
     """Record audio continuously until stopped"""
     global recording
 
@@ -519,10 +628,15 @@ def record_audio():
         )
 
         frames = []
+        last_level_at = time.monotonic()
 
         while recording:
             data = stream.read(1024)
             frames.append(data)
+            # How loud that chunk was, for the tray's popup.
+            now = time.monotonic()
+            level.push(data, now - last_level_at)
+            last_level_at = now
 
         # Save recorded audio to file
         with wave.open(AUDIO_FILE, "wb") as wf:
@@ -534,6 +648,7 @@ def record_audio():
     except Exception as e:
         logger.error(f"Error during recording: {e}")
     finally:
+        level.close()
         if "stream" in locals():
             stream.stop_stream()
             stream.close()
@@ -1091,9 +1206,11 @@ def main():
     if mic_volume_changed:
         time.sleep(0.2)  # Brief pause for volume change to take effect
 
-    # Start recording
+    # Start recording. The popup follows the level file from the moment the
+    # state says "recording", so it is taken over first.
     recording = True
-    record_thread = threading.Thread(target=record_audio)
+    level = LevelFeed()
+    record_thread = threading.Thread(target=record_audio, args=(level,))
     record_thread.start()
     if BENGALI_MODE:
         feedback("start", "Bengali Mode - Speak in Bengali")
