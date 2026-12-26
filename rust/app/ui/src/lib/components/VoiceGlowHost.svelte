@@ -5,73 +5,55 @@
   import { VoiceBeam } from 'voice-glow';
   import { api, reportFrontendError } from '../tauri';
   import type { Phase } from '../types';
-  import { beamInput, beamStrength } from '../voice';
+  import { beamInput } from '../voice';
 
   interface Props {
     phase: Phase;
   }
 
-  // How fast the beam follows the level: up almost at once, down within a
-  // pause. The library's defaults suit a slow "breathing" presence instead.
-  const ATTACK_SECONDS = 0.05;
-  const RELEASE_SECONDS = 0.15;
-
   let { phase }: Props = $props();
   let hostEl: HTMLDivElement | undefined = $state();
   let root: Root | null = null;
-  // The loudness the session last reported, 0..1. The beam reads it every
-  // frame, so it is a plain variable: a reading never re-renders anything.
+  // The loudness the session last reported, 0..1. Sampled per frame without re-rendering.
   let level = 0;
   // `--selftest` only: reports what the beam would draw for a level just received.
   let probe: ((seen: number) => void) | undefined;
-  let beamEl: HTMLElement | undefined;
 
-  // Only a recording has a loudness; none of one may outlive it.
   $effect(() => {
     if (phase !== 'recording') level = 0;
   });
 
-  function setStrength(strength: number) {
-    beamEl ??= hostEl?.querySelector<HTMLElement>('[data-voice-beam]') ?? undefined;
-    beamEl?.style.setProperty('--voice-strength', strength.toFixed(3));
-  }
-
   function renderBeam() {
     if (!root) return;
     const isRecording = phase === 'recording';
+    const isProcessing = phase === 'transcribing' || phase === 'typing';
 
     const child = createElement('div', {
       style: {
         width: '100%',
         height: '100%',
         borderRadius: '27px',
-        background: '#1b1e28',
-        border: '1px solid rgba(255, 255, 255, 0.09)',
+        background: '#1d1d1d',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
       },
     });
 
     root.render(
       createElement(VoiceBeam, {
-        type: 'pill',
+        type: 'default',
         theme: 'dark',
         colorVariant: 'colorful',
-        active: isRecording,
+        active: isRecording || isProcessing,
         level: () => beamInput(level),
-        threshold: 0,
-        idle: 0.28,
-        sensitivity: 2.4,
-        reach: 2.0,
-        spread: 1.3,
-        glowHeight: 1.6,
-        innerHeight: 1.7,
-        bloomHeight: 1.6,
-        brightness: 1.45,
-        attack: ATTACK_SECONDS,
-        release: RELEASE_SECONDS,
-        onLevel: (smoothed: number) => {
-          if (phase === 'recording') setStrength(beamStrength(smoothed));
-        },
-        strength: isRecording ? 1 : 0,
+        motion: isProcessing
+          ? () => ({
+              gather: 1,
+              offset: Math.sin(performance.now() * 0.0028) * 0.85,
+              stretch: 0.35,
+              heldLevel: 0.55,
+            })
+          : null,
+        strength: isRecording || isProcessing ? 1 : 0,
         style: { width: '100%', height: '100%', display: 'block' },
         children: child,
       }),
@@ -98,7 +80,6 @@
           probe?.(seen);
         });
         if (await api.frontendReady('popup')) {
-          // The level may have arrived before the tray said this is a self-test.
           probe = (value) => void api.selftestLevel(value).catch(reportFrontendError);
           if (seen !== undefined) probe(seen);
         }
