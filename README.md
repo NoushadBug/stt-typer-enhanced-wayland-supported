@@ -1,8 +1,19 @@
 # stt-typer
 
-**Fast, lightweight voice dictation for Linux (Wayland & X11), Windows, and macOS.**
+<p align="center">
+  <img src="docs/images/app-icon.png" alt="stt-typer app icon" width="120" />
+</p>
 
-Press a hotkey, speak, and your words are transcribed (or translated from Bangla to English!) and automatically pasted or copied to your clipboard.
+<p align="center">
+  <strong>Fast, lightweight voice dictation for Linux (Wayland &amp; X11), Windows, and macOS.</strong><br/>
+  Press a hotkey, speak, and your words are transcribed (or translated from Bangla to English!) and automatically pasted or copied to your clipboard.
+</p>
+
+<p align="center">
+  <img src="docs/images/recording-overlay.png" alt="stt-typer floating recording overlay" width="520" />
+  <br/>
+  <sub>Floating recording overlay — live timer, active language toggle (<code>EN</code>/<code>BN</code>), quick settings gear, stop, and cancel buttons.</sub>
+</p>
 
 ---
 
@@ -50,6 +61,12 @@ Each release also includes a standalone **`stt-typer`** CLI binary (`stt-typer-l
    stt-typer toggle
    ```
    - Press once to start recording, press again to stop and transcribe.
+
+<p align="center">
+  <img src="docs/images/settings-window.jpg" alt="stt-typer settings window" width="760" />
+  <br/>
+  <sub>Settings window — choose your primary AI provider (Google Gemini, Groq, or Kilo Gateway), add/edit/remove multiple API keys for automatic rotation, switch dictation language, pick a microphone, toggle auto-type &amp; autostart, copy the global hotkey command, and add custom prompt instructions.</sub>
+</p>
 
 ---
 
