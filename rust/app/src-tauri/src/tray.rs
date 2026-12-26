@@ -161,7 +161,7 @@ fn dispatch(app: &AppHandle, action: &str) {
             }
             return;
         }
-        "restart" => actions::restart(app),
+        "restart" => return actions::restart(app),
         "quit" => return actions::quit(app),
         _ => Ok(()),
     };

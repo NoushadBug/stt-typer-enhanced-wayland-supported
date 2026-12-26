@@ -69,9 +69,36 @@ pub fn set_start_at_login(app: &AppHandle, enabled: bool) -> Result<(), String> 
     outcome.map_err(|error| format!("Could not change the login setting: {error}"))
 }
 
-pub fn restart(app: &AppHandle) -> ! {
+pub fn restart(app: &AppHandle) {
     log::info!("restarting the tray");
-    app.restart()
+    match std::env::current_exe() {
+        Ok(exe) => {
+            // Wait briefly so `app.exit(0)` releases the single-instance lock
+            // before the new process initializes `tauri-plugin-single-instance`.
+            #[cfg(unix)]
+            let spawned = std::process::Command::new("sh")
+                .arg("-c")
+                .arg("sleep 0.4 && exec \"$1\"")
+                .arg("stt-typer-restart")
+                .arg(&exe)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            #[cfg(windows)]
+            let spawned = std::process::Command::new("cmd")
+                .args(["/C", "timeout /T 1 /NOBREAK > NUL && start \"\" \"", &exe.to_string_lossy(), "\""])
+                .spawn();
+            if let Err(error) = spawned {
+                log::error!("could not schedule tray restart: {error}");
+                return;
+            }
+            app.exit(0);
+        }
+        Err(error) => {
+            log::error!("could not locate current executable for restart: {error}");
+        }
+    }
 }
 
 pub fn quit(app: &AppHandle) {
