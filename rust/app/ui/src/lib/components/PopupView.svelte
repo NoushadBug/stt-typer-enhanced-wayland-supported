@@ -18,6 +18,7 @@
   let status = $state<Status>(DEFAULT_STATUS);
   let elapsedSeconds = $state(0);
   let toggling = $state(false);
+  let togglingLang = $state(false);
   let groqEnabled = $state(false);
   let kiloEnabled = $state(false);
 
@@ -64,6 +65,27 @@
       }, 250);
     } catch (error) {
       toggling = false;
+      reportFrontendError(error);
+    }
+  }
+
+  async function handleLanguageToggle() {
+    if (togglingLang || isBusy) return;
+    togglingLang = true;
+    const next = status.language === 'bn' ? 'en' : 'bn';
+    try {
+      await api.setLanguage(next);
+      setTimeout(async () => {
+        try {
+          status = await api.getStatus();
+        } catch {
+          // ignore
+        } finally {
+          togglingLang = false;
+        }
+      }, 200);
+    } catch (error) {
+      togglingLang = false;
       reportFrontendError(error);
     }
   }
@@ -146,7 +168,18 @@
       </div>
 
       <div class="right-controls">
-        <span class="lang-pill">{status.language === 'bn' ? 'ব' : 'EN'}</span>
+        <button
+          type="button"
+          class="lang-pill"
+          disabled={togglingLang || isBusy}
+          aria-label="Toggle language"
+          title={isBusy
+            ? 'Language locked while processing'
+            : `Switch to ${status.language === 'bn' ? 'English' : 'Bengali'}`}
+          onclick={handleLanguageToggle}
+        >
+          {status.language === 'bn' ? 'ব' : 'EN'}
+        </button>
 
         <button
           type="button"
@@ -307,6 +340,11 @@
     background: rgba(59, 130, 246, 0.16);
     border: 1px solid rgba(59, 130, 246, 0.45);
     color: #60a5fa;
+  }
+
+  .lang-pill:hover:not(:disabled) {
+    background: rgba(59, 130, 246, 0.28);
+    border-color: rgba(96, 165, 250, 0.7);
   }
 
   .icon-btn {
