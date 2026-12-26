@@ -3,6 +3,7 @@
 //! reopen immediately without reloading WebKitGTK.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use tauri::{
     AppHandle, LogicalSize, Manager, PhysicalPosition, Size, WebviewUrl, WebviewWindow,
@@ -18,6 +19,12 @@ const POPUP_TOP_MARGIN: i32 = 24;
 
 /// Whether the popup page is up to be told about the recording's level.
 static POPUP_LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Remembers the last popup position (reused on next open).
+pub struct PopupPositionPersist {
+    x: Arc<std::sync::Mutex<Option<i32>>>,
+    y: Arc<std::sync::Mutex<Option<i32>>>,
+}
 
 pub fn popup_is_live() -> bool {
     POPUP_LIVE.load(Ordering::Relaxed)
@@ -45,6 +52,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
 /// from the user's active application.
 pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
+        position_popup(app, &window)?;
         enforce_popup_size(&window);
         window.show()?;
         let _ = window.set_always_on_top(true);
@@ -73,36 +81,91 @@ pub fn open_popup_hidden(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn position_popup(app: &AppHandle, window: &WebviewWindow<Wry>) -> tauri::Result<()> {
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let size = monitor.size();
+        let pos = monitor.position();
+        let scale = monitor.scale_factor();
+        let popup_px_w = (POPUP_WIDTH * scale) as i32;
+
+        // Use remembered position if available, otherwise default to top center
+        let saved_x = app.try_state::<PopupPositionPersist>()
+            .and_then(|p| p.x.lock().ok().and_then(|x| *x));
+        let saved_y = app.try_state::<PopupPositionPersist>()
+            .and_then(|p| p.y.lock().ok().and_then(|y| *y));
+
+        let (x, y) = match (saved_x, saved_y) {
+            (Some(x), Some(y)) => (x, y),
+            _ => (pos.x + (size.width as i32 - popup_px_w) / 2, pos.y + (POPUP_TOP_MARGIN as f64 * scale) as i32),
+        };
+
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+    Ok(())
+}
+
 fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry>> {
+    let popup_pos = PopupPositionPersist {
+        x: Arc::new(std::sync::Mutex::new(None)),
+        y: Arc::new(std::sync::Mutex::new(None)),
+    };
+
     let window = WebviewWindowBuilder::new(
         app,
         POPUP_WINDOW,
         WebviewUrl::App("index.html?view=popup".into()),
     )
-    .title("stt-typer")
-    .inner_size(POPUP_WIDTH, POPUP_HEIGHT)
-    .min_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
-    .max_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
-    // On Linux GTK/GNOME, `resizable(false)` locks the window to GTK's ~200px
-    // default minimum height; `resizable(true)` with min/max bounds allows 54px.
-    .resizable(true)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
-    .visible_on_all_workspaces(true)
-    .skip_taskbar(true)
-    .focused(false)
-    .focusable(false)
-    .visible(shown)
-    .build()?;
+        .title("stt-typer")
+        .inner_size(POPUP_WIDTH, POPUP_HEIGHT)
+        .min_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
+        .max_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
+        // On Linux GTK/GNOME, `resizable(false)` locks the window to GTK's ~200px
+        // default minimum height; `resizable(true)` with min/max bounds allows 54px.
+        .resizable(true)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .visible(shown)
+        .build()?;
+
+    // Save position on close
+    let persisted = popup_pos.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            if let Err(error) = window.hide() {
+                log::error!("could not hide popup: {error}");
+            }
+        }
+        if let WindowEvent::Resized(_) = event {
+            enforce_popup_size(&window);
+        }
+        if let WindowEvent::Moved(position) = event {
+            // Save the new position
+            if let Err(error) = persisted.x.lock().ok().set(Some(position.x)) {
+                log::error!("failed to save popup x position: {error}");
+            }
+            if let Err(error) = persisted.y.lock().ok().set(Some(position.y)) {
+                log::error!("failed to save popup y position: {error}");
+            }
+        } else if let WindowEvent::Destroyed = event {
+            // Reset hidden state
+            POPUP_LIVE.store(false, Ordering::Relaxed);
+        }
+    });
+
     enforce_popup_size(&window);
     if shown {
-        position_popup_top_center(app, &window);
+        position_popup(app, &window)?;
         let _ = window.set_always_on_top(true);
         let _ = window.set_visible_on_all_workspaces(true);
     }
-    // Closed by the window manager rather than its own button: hidden all the same.
-    hide_on_close(&window, || POPUP_LIVE.store(false, Ordering::Relaxed));
+    // Initialize state
+    app.try_state_insert(popup_pos).ok();
     Ok(window)
 }
 
