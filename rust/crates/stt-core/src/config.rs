@@ -96,6 +96,9 @@ pub struct GroqConfig {
     pub base_url: String,
     /// Whisper model id (e.g. `whisper-large-v3-turbo`, `whisper-large-v3`).
     pub model: String,
+    /// If true, enables translation mode (source → English).
+    /// When enabled, transcribes in the source language (Bengali) and outputs English.
+    pub translation_mode: bool,
 }
 
 impl Default for GroqConfig {
@@ -105,6 +108,7 @@ impl Default for GroqConfig {
             api_key: None,
             base_url: GROQ_DEFAULT_BASE_URL.to_string(),
             model: GROQ_DEFAULT_MODEL.to_string(),
+            translation_mode: false,
         }
     }
 }

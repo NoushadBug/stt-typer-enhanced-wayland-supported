@@ -1,5 +1,8 @@
 //! Groq Speech-to-Text provider — OpenAI-compatible `/audio/transcriptions`
-//! endpoint using Whisper models (`whisper-large-v3-turbo`, `whisper-large-v3`).
+//! and `/audio/translations` endpoints using Whisper models.
+//!
+//! - Transcriptions: spoken content → text in same language
+//! - Translations: spoken content → text in English (translation mode)
 
 use std::path::Path;
 
@@ -17,6 +20,9 @@ pub struct GroqProvider {
     pub cfg: GroqConfig,
     pub language: Option<String>,
     pub custom_instructions: Option<String>,
+    /// Source language for translation mode (e.g., "bn" for Bengali).
+    /// Used only when cfg.translation_mode is true.
+    pub source_language: Option<String>,
 }
 
 impl GroqProvider {
@@ -26,6 +32,7 @@ impl GroqProvider {
             cfg,
             language: None,
             custom_instructions: None,
+            source_language: None,
         }
     }
 
@@ -39,11 +46,17 @@ impl GroqProvider {
         self
     }
 
+    pub fn with_source_language(mut self, source_language: Option<&str>) -> Self {
+        self.source_language = source_language.map(str::to_string);
+        self
+    }
+
     fn endpoint(&self) -> String {
-        format!(
-            "{}/audio/transcriptions",
-            self.cfg.base_url.trim_end_matches('/')
-        )
+        if self.cfg.translation_mode {
+            format!("{}/audio/translations", self.cfg.base_url.trim_end_matches('/'))
+        } else {
+            format!("{}/audio/transcriptions", self.cfg.base_url.trim_end_matches('/'))
+        }
     }
 }
 
@@ -83,6 +96,7 @@ impl TranscriptionProvider for GroqProvider {
             &self.cfg.model,
             self.language.as_deref(),
             whisper_prompt.as_deref().unwrap_or(""),
+            self.source_language.as_deref(),
             &bytes,
         );
 
@@ -121,12 +135,13 @@ impl TranscriptionProvider for GroqProvider {
     }
 }
 
-/// Build a `multipart/form-data` payload for `/audio/transcriptions`.
+/// Build a `multipart/form-data` payload for `/audio/transcriptions` or `/audio/translations`.
 pub fn build_multipart_body(
     boundary: &str,
     model: &str,
-    language: Option<&str>,
+    language: Option<&str>,    // Destination language for transcription mode
     prompt: &str,
+    source_language: Option<&str>, // Source language for translation mode
     wav_bytes: &[u8],
 ) -> Vec<u8> {
     let mut body = Vec::with_capacity(wav_bytes.len() + 512);
@@ -142,9 +157,17 @@ pub fn build_multipart_body(
 
     push_field(&mut body, boundary, "model", model);
     push_field(&mut body, boundary, "response_format", "json");
+
+    // Transcription mode: pass destination language
     if let Some(lang) = language.map(str::trim).filter(|l| !l.is_empty()) {
         push_field(&mut body, boundary, "language", lang);
     }
+
+    // Translation mode: pass source language (e.g., "bn" for Bengali)
+    if let Some(src_lang) = source_language.map(str::trim).filter(|l| !l.is_empty()) {
+        push_field(&mut body, boundary, "language", src_lang);
+    }
+
     if !prompt.trim().is_empty() {
         push_field(&mut body, boundary, "prompt", prompt.trim());
     }
@@ -187,6 +210,7 @@ mod tests {
             "whisper-large-v3-turbo",
             Some("en"),
             "Keep punctuation",
+            None,  // source_language
             b"RIFFDATA",
         );
         let text = String::from_utf8_lossy(&body);

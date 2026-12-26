@@ -144,7 +144,15 @@ async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: boo
     let prompt = compose_prompt(language, cfg.custom_instructions());
     let groq = cfg.groq.enabled.then(|| {
         GroqProvider::new(cfg.groq.clone())
-            .with_language_and_instructions(Some(language.code()), cfg.custom_instructions())
+            .with_language_and_instructions(
+                Some(language.code()),
+                cfg.custom_instructions(),
+            )
+            .with_source_language(if cfg.groq.translation_mode && language.is_bengali() {
+                Some("bn")  // Use Bengali as source language for Groq translation
+            } else {
+                None
+            })
     });
     let groq_ref: Option<&dyn TranscriptionProvider> = groq.as_ref().map(|g| g as _);
     let kilo = cfg
