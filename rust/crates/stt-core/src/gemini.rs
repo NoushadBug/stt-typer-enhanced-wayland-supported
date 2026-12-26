@@ -46,6 +46,14 @@ impl GeminiRotation {
         }
     }
 
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
+
+    pub fn models(&self) -> &[String] {
+        &self.models
+    }
+
     pub fn remaining_keys(&self) -> usize {
         self.keys
             .iter()

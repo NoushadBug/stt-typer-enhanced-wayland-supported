@@ -142,10 +142,10 @@ async fn run_retry(cfg: Config) -> Result<()> {
 /// keep/clear the pending retry, and settle the final tray state.
 async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: bool) -> Result<()> {
     let prompt = compose_prompt(language, cfg.custom_instructions());
-    let groq = cfg
-        .groq
-        .enabled
-        .then(|| GroqProvider::new(cfg.groq.clone()));
+    let groq = cfg.groq.enabled.then(|| {
+        GroqProvider::new(cfg.groq.clone())
+            .with_language_and_instructions(Some(language.code()), cfg.custom_instructions())
+    });
     let groq_ref: Option<&dyn TranscriptionProvider> = groq.as_ref().map(|g| g as _);
     let kilo = cfg
         .kilo

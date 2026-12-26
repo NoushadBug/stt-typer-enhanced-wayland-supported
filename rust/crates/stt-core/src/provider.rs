@@ -176,71 +176,98 @@ pub async fn transcribe_with_chain_progress(
         log::info!("chain: {} failed, falling back to Gemini", kilo.name());
     }
 
+    let keys: Vec<String> = gemini.keys().to_vec();
+    let models: Vec<String> = gemini.models().to_vec();
+    let mut bad_keys = std::collections::HashSet::<String>::new();
     let mut attempt_count = 0usize;
-    let max_attempts = (gemini.total_combinations().max(1)) * 2;
-    while attempt_count < max_attempts {
-        let Some((key, model)) = gemini.next_attempt() else {
-            break;
-        };
-        attempt_count += 1;
-        log::info!("chain: attempt {attempt_count}/{max_attempts} with model '{model}'");
-        emit(&format!("Trying {model}…"));
-        match gemini_backend.call(&key, &model, wav, prompt).await {
-            Ok(text) if !text.trim().is_empty() => {
-                gemini.mark_success(&key, &model);
-                return Ok(ChainSuccess::Gemini { text, model });
+
+    for model in &models {
+        let mut model_invalid = false;
+        for (key_idx, key) in keys.iter().enumerate() {
+            if bad_keys.contains(key) {
+                continue;
             }
-            Ok(_) => {
-                attempts.push(format!("{model}: no transcription received"));
-                return Err(ChainFailure {
-                    message: "No transcription received".into(),
-                    attempts,
-                });
-            }
-            Err(e) => {
-                log::warn!("chain: {model} failed: {e}");
-                attempts.push(format!("{model}: {e}"));
-                match e {
-                    TranscribeError::RateLimited | TranscribeError::Server => {
-                        emit(&format!("Rate limited, switching from {model}…"));
-                        gemini.mark_key_and_model_failed(&key, &model);
-                        if gemini.remaining_keys() > 0 && gemini.remaining_models() > 0 {
-                            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                            continue;
+            attempt_count += 1;
+            log::info!(
+                "chain: attempt {attempt_count} with model '{model}' (key {}/{})",
+                key_idx + 1,
+                keys.len()
+            );
+            emit(&format!(
+                "Trying {model} (key {}/{})…",
+                key_idx + 1,
+                keys.len()
+            ));
+            match gemini_backend.call(key, model, wav, prompt).await {
+                Ok(text) if !text.trim().is_empty() => {
+                    gemini.mark_success(key, model);
+                    return Ok(ChainSuccess::Gemini {
+                        text,
+                        model: model.clone(),
+                    });
+                }
+                Ok(_) => {
+                    attempts.push(format!("{model}: no transcription received"));
+                    return Err(ChainFailure {
+                        message: "No transcription received".into(),
+                        attempts,
+                    });
+                }
+                Err(e) => {
+                    log::warn!("chain: {model} (key {}) failed: {e}", key_idx + 1);
+                    attempts.push(format!("{model}: {e}"));
+                    match e {
+                        TranscribeError::RateLimited | TranscribeError::Server => {
+                            let has_more_keys = keys
+                                .iter()
+                                .skip(key_idx + 1)
+                                .any(|k| !bad_keys.contains(k));
+                            if has_more_keys {
+                                emit(&format!(
+                                    "Rate limited on {model}, trying key {}/{}…",
+                                    key_idx + 2,
+                                    keys.len()
+                                ));
+                            } else {
+                                emit(&format!(
+                                    "All keys exhausted for {model}, switching model…"
+                                ));
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
                         }
-                        break;
-                    }
-                    TranscribeError::ModelNotFound | TranscribeError::Capability => {
-                        emit(&format!("Switching from {model}…"));
-                        gemini.mark_model_failed(&model);
-                        if gemini.remaining_models() > 0 {
-                            continue;
+                        TranscribeError::ModelNotFound | TranscribeError::Capability => {
+                            emit(&format!("Switching from {model}…"));
+                            gemini.mark_model_failed(model);
+                            model_invalid = true;
+                            break;
                         }
-                        break;
-                    }
-                    TranscribeError::Auth => {
-                        emit("Key rejected, switching key…");
-                        gemini.mark_key_failed(&key);
-                        if gemini.remaining_keys() > 0 {
-                            continue;
+                        TranscribeError::Auth => {
+                            emit(&format!(
+                                "Key {} rejected, switching key…",
+                                key_idx + 1
+                            ));
+                            bad_keys.insert(key.clone());
+                            gemini.mark_key_failed(key);
                         }
-                        break;
-                    }
-                    TranscribeError::Fatal(m) => {
-                        return Err(ChainFailure {
-                            message: format!("API error: {m}"),
-                            attempts,
-                        });
+                        TranscribeError::Fatal(m) => {
+                            return Err(ChainFailure {
+                                message: format!("API error: {m}"),
+                                attempts,
+                            });
+                        }
                     }
                 }
             }
         }
+        if !model_invalid && bad_keys.len() >= keys.len() {
+            break;
+        }
     }
 
+    let remaining_keys = keys.len().saturating_sub(bad_keys.len());
     Err(ChainFailure {
         message: format!(
-            "transcription failed after {attempt_count} attempt(s); remaining: {} key(s), {} model(s)",
-            gemini.remaining_keys(),
+            "transcription failed after {attempt_count} attempt(s); remaining: {remaining_keys} key(s), {} model(s)",
             gemini.remaining_models()
         ),
         attempts,
@@ -491,11 +518,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rate_limit_tries_all_keys_for_same_model_before_next_model() {
+        struct RecordingMock {
+            seen: Mutex<Vec<(String, String)>>,
+            fail_count: usize,
+        }
+        #[async_trait]
+        impl GeminiBackend for RecordingMock {
+            async fn call(
+                &self,
+                key: &str,
+                model: &str,
+                _wav: &Path,
+                _prompt: &str,
+            ) -> Result<String, TranscribeError> {
+                let mut seen = self.seen.lock().unwrap();
+                seen.push((key.to_string(), model.to_string()));
+                if seen.len() <= self.fail_count {
+                    Err(TranscribeError::RateLimited)
+                } else {
+                    Ok("ok".into())
+                }
+            }
+        }
+
+        let mock = RecordingMock {
+            seen: Mutex::new(Vec::new()),
+            fail_count: 2,
+        };
+        let mut rot = rotation();
+        let out = transcribe_with_chain(None, None, &mut rot, &mock, &dummy_wav(), "prompt")
+            .await
+            .unwrap();
+        assert!(matches!(out, ChainSuccess::Gemini { model, .. } if model == "m2"));
+        let seen = mock.seen.lock().unwrap();
+        assert_eq!(
+            *seen,
+            vec![
+                ("k1".into(), "m1".into()),
+                ("k2".into(), "m1".into()),
+                ("k1".into(), "m2".into()),
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn exhausted_chain_reports_failure_with_attempt_log() {
-        // Always rate-limited: each attempt burns one key AND one model
-        // (Python semantics), so 2 keys × 2 models exhausts in 2 attempts
-        // — the recording is then kept for the tray's Retry. max_attempts
-        // (combinations × 2) is headroom, never reached in the all-fail case.
+        // 2 keys × 2 models = 4 attempts (all keys for m1, then all keys for m2).
         let gemini = MockGemini {
             queue: Mutex::new(std::iter::repeat_n(TranscribeError::RateLimited, 16).collect()),
             calls: AtomicUsize::new(0),
@@ -504,10 +573,9 @@ mod tests {
         let failure = transcribe_with_chain(None, None, &mut rot, &gemini, &dummy_wav(), "prompt")
             .await
             .unwrap_err();
-        assert_eq!(gemini.calls.load(Ordering::SeqCst), 2);
-        assert_eq!(failure.attempts.len(), 2);
-        assert!(failure.message.contains("failed after 2"));
-        assert!(failure.message.contains("0 key(s)"));
+        assert_eq!(gemini.calls.load(Ordering::SeqCst), 4);
+        assert_eq!(failure.attempts.len(), 4);
+        assert!(failure.message.contains("failed after 4"));
     }
 
     #[tokio::test]

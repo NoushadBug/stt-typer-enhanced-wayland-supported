@@ -9,9 +9,14 @@ use serde_json::Value;
 use crate::config::GroqConfig;
 use crate::provider::{TranscribeError, TranscriptionProvider};
 
+/// Whisper's `prompt` parameter has a 224-token limit; keep hints concise.
+const MAX_WHISPER_PROMPT_CHARS: usize = 400;
+
 pub struct GroqProvider {
     pub client: reqwest::Client,
     pub cfg: GroqConfig,
+    pub language: Option<String>,
+    pub custom_instructions: Option<String>,
 }
 
 impl GroqProvider {
@@ -22,7 +27,19 @@ impl GroqProvider {
                 .build()
                 .expect("reqwest client"),
             cfg,
+            language: None,
+            custom_instructions: None,
         }
+    }
+
+    pub fn with_language_and_instructions(
+        mut self,
+        language: Option<&str>,
+        custom_instructions: Option<&str>,
+    ) -> Self {
+        self.language = language.map(str::to_string);
+        self.custom_instructions = custom_instructions.map(str::to_string);
+        self
     }
 
     fn endpoint(&self) -> String {
@@ -39,7 +56,7 @@ impl TranscriptionProvider for GroqProvider {
         "groq/whisper"
     }
 
-    async fn transcribe(&self, wav: &Path, prompt: &str) -> Result<String, TranscribeError> {
+    async fn transcribe(&self, wav: &Path, _prompt: &str) -> Result<String, TranscribeError> {
         let key = self
             .cfg
             .api_key
@@ -58,7 +75,19 @@ impl TranscriptionProvider for GroqProvider {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         );
-        let body = build_multipart_body(&boundary, &self.cfg.model, prompt, &bytes);
+        let whisper_prompt = self
+            .custom_instructions
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(|p| p.chars().take(MAX_WHISPER_PROMPT_CHARS).collect::<String>());
+        let body = build_multipart_body(
+            &boundary,
+            &self.cfg.model,
+            self.language.as_deref(),
+            whisper_prompt.as_deref().unwrap_or(""),
+            &bytes,
+        );
 
         let response = self
             .client
@@ -99,6 +128,7 @@ impl TranscriptionProvider for GroqProvider {
 pub fn build_multipart_body(
     boundary: &str,
     model: &str,
+    language: Option<&str>,
     prompt: &str,
     wav_bytes: &[u8],
 ) -> Vec<u8> {
@@ -115,6 +145,9 @@ pub fn build_multipart_body(
 
     push_field(&mut body, boundary, "model", model);
     push_field(&mut body, boundary, "response_format", "json");
+    if let Some(lang) = language.map(str::trim).filter(|l| !l.is_empty()) {
+        push_field(&mut body, boundary, "language", lang);
+    }
     if !prompt.trim().is_empty() {
         push_field(&mut body, boundary, "prompt", prompt.trim());
     }
@@ -151,12 +184,19 @@ mod tests {
     }
 
     #[test]
-    fn multipart_body_contains_model_format_and_wav_bytes() {
-        let body = build_multipart_body("BOUND", "whisper-large-v3-turbo", "Keep punctuation", b"RIFFDATA");
+    fn multipart_body_contains_model_language_format_and_wav_bytes() {
+        let body = build_multipart_body(
+            "BOUND",
+            "whisper-large-v3-turbo",
+            Some("en"),
+            "Keep punctuation",
+            b"RIFFDATA",
+        );
         let text = String::from_utf8_lossy(&body);
         assert!(text.contains("--BOUND\r\n"));
         assert!(text.contains("name=\"model\"\r\n\r\nwhisper-large-v3-turbo"));
         assert!(text.contains("name=\"response_format\"\r\n\r\njson"));
+        assert!(text.contains("name=\"language\"\r\n\r\nen"));
         assert!(text.contains("name=\"prompt\"\r\n\r\nKeep punctuation"));
         assert!(text.contains("filename=\"audio.wav\""));
         assert!(text.contains("RIFFDATA"));
