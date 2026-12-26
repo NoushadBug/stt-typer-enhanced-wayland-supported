@@ -5,6 +5,7 @@ use stt_core::config::Language;
 use tauri::AppHandle;
 
 use crate::actions;
+use crate::hotkey;
 use crate::model::Status;
 use crate::selftest;
 use crate::settings::Settings;
@@ -15,6 +16,29 @@ pub fn get_settings(app: AppHandle) -> Result<Settings, String> {
     let config = actions::load_config()?;
     let start_at_login = actions::start_at_login(&app)?;
     Ok(Settings::from_config(&config, start_at_login))
+}
+
+/// Get the current hotkey setting.
+#[tauri::command]
+pub fn get_hotkey(_app: AppHandle) -> Result<String, String> {
+    let config = actions::load_config()?;
+    Ok(config.hotkey)
+}
+
+/// Set a new global hotkey to toggle recording.
+#[tauri::command]
+pub fn set_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
+    // Update config
+    let mut config = actions::load_config()?;
+    config.hotkey = hotkey.clone();
+    actions::save_config(&config)?;
+
+    // Register/unregister hotkey
+    let manager = hotkey::HotkeyManager::new(app.clone());
+    manager.register(&hotkey)?;
+
+    log::info!("Hotkey updated to: {}", hotkey);
+    Ok(())
 }
 
 /// Validate and save the form, then apply the login setting.

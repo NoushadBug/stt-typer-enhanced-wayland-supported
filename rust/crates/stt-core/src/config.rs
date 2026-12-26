@@ -173,6 +173,9 @@ pub struct Config {
     /// User-authored instructions appended to every transcription prompt
     /// as the highest-priority section. Empty/absent = built-in rules only.
     pub custom_instructions: String,
+    /// Global hotkey to toggle recording (e.g. "CommandOrControl+Shift+Space").
+    /// Empty string means hotkey is disabled.
+    pub hotkey: String,
     pub groq: GroqConfig,
     pub kilo: KiloConfig,
     pub gemini: GeminiConfig,
@@ -185,6 +188,7 @@ impl Default for Config {
             auto_type: true,
             input_device: None,
             custom_instructions: String::new(),
+            hotkey: String::new(),
             groq: GroqConfig::default(),
             kilo: KiloConfig::default(),
             gemini: GeminiConfig::default(),

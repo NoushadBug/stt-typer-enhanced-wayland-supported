@@ -25,6 +25,8 @@ pub struct Settings {
     pub gemini_keys: Vec<String>,
     pub gemini_models: Vec<String>,
     pub start_at_login: bool,
+    /// Global hotkey to toggle recording (e.g. "CommandOrControl+Shift+Space").
+    pub hotkey: String,
 }
 
 impl Settings {
@@ -44,6 +46,7 @@ impl Settings {
             gemini_keys: cfg.gemini.keys.clone(),
             gemini_models: cfg.gemini.models.clone(),
             start_at_login,
+            hotkey: cfg.hotkey.clone(),
         }
     }
 
@@ -100,6 +103,7 @@ impl Settings {
         cfg.kilo.model = self.kilo_model.clone();
         cfg.gemini.keys = self.gemini_keys.clone();
         cfg.gemini.models = self.gemini_models.clone();
+        cfg.hotkey = self.hotkey.clone();
     }
 }
 

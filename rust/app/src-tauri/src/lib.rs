@@ -8,6 +8,7 @@
 mod actions;
 mod cli;
 mod commands;
+mod hotkey;
 mod icons;
 mod logging;
 mod model;
@@ -18,7 +19,7 @@ mod ui;
 
 use std::thread;
 
-use tauri::Manager;
+use tauri::{Manager, Listener};
 
 use crate::tray::Shown;
 
@@ -62,9 +63,32 @@ pub fn run() {
             None::<Vec<&str>>,
         ))
         .manage(Shown::default())
+        .setup(move |app| {
+            // Register global hotkey for toggle
+            let hotkey_manager = hotkey::register_toggle_hotkey(app.handle().clone());
+            app.manage(hotkey_manager);
+
+            let handle = app.handle().clone();
+            let tray = tray::build(&handle)?;
+            app.manage(tray);
+
+            thread::Builder::new()
+                .name("tray-watch".into())
+                .spawn(move || tray::watch(handle))?;
+
+            if selftest {
+                ui::open_hidden(app.handle())?;
+                selftest::start(app.handle().clone());
+            } else if open_settings {
+                ui::open(app.handle())?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::save_settings,
+            commands::get_hotkey,
+            commands::set_hotkey,
             commands::get_app_info,
             commands::get_status,
             commands::toggle_recording,
@@ -90,6 +114,14 @@ pub fn run() {
             thread::Builder::new()
                 .name("tray-watch".into())
                 .spawn(move || tray::watch(handle))?;
+
+            // Listen for hotkey presses
+            app.listen("hotkey-pressed", |_event| {
+                log::info!("Hotkey pressed - toggling recording");
+                if let Err(e) = actions::toggle_recording() {
+                    log::error!("Failed to toggle recording from hotkey: {}", e);
+                }
+            });
 
             if selftest {
                 ui::open_hidden(app.handle())?;
