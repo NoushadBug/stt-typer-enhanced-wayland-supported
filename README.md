@@ -32,18 +32,70 @@
 
 ## Download & Install
 
-Go to the **[Releases page](https://github.com/NoushadBug/stt-typer-pro/releases)** and download the file for your system:
+Go to the **[Releases page](https://github.com/NoushadBug/stt-typer-pro/releases/latest)** and pick your operating system below:
 
-| Operating System | File to Download | How to Install |
-| --- | --- | --- |
-| **Ubuntu / Debian / Zorin / Mint** | `*.deb` | `sudo apt install ./STT\ Typer\ Pro_*.deb` |
-| **Fedora / RHEL / openSUSE** | `*.rpm` | `sudo dnf install ./STT\ Typer\ Pro-*.rpm` |
-| **Arch Linux / Any Linux** | `*.AppImage` | `chmod +x "STT Typer Pro"*.AppImage && ./"STT Typer Pro"*.AppImage` |
-| **Windows 10 / 11** | `*-setup.exe` or `*.msi` | Double-click and follow the installer |
-| **macOS (Apple Silicon M1/M2/M3/M4)** | `*_aarch64.dmg` | Open `.dmg` and drag **STT Typer Pro** to Applications |
-| **macOS (Intel)** | `*_x64.dmg` | Open `.dmg` and drag **STT Typer Pro** to Applications |
+### Linux
 
-Each release also includes a standalone **`stt-typer-pro`** CLI binary (`stt-typer-pro-linux-x86_64`, `stt-typer-pro-windows-x86_64.exe`, `stt-typer-pro-macos-arm64`, `stt-typer-pro-macos-x86_64`). Put it on your `PATH` (for example `~/.local/bin/stt-typer` on Linux/macOS) to bind a global keyboard shortcut.
+#### Ubuntu / Debian / Zorin / Linux Mint (`.deb`)
+1. Download **`STT.Typer.Pro_0.2.0_amd64.deb`**.
+2. Install it:
+   ```bash
+   sudo apt install ./STT.Typer.Pro_0.2.0_amd64.deb
+   ```
+3. Launch **STT Typer Pro** from your applications menu.
+
+#### Fedora / RHEL / openSUSE (`.rpm`)
+1. Download **`STT.Typer.Pro-0.2.0-1.x86_64.rpm`**.
+2. Install it:
+   ```bash
+   sudo dnf install ./STT.Typer.Pro-0.2.0-1.x86_64.rpm
+   ```
+3. Launch **STT Typer Pro** from your applications menu.
+
+#### Arch Linux / Manjaro / Any Linux (`.AppImage`)
+1. Download **`STT.Typer.Pro_0.2.0_amd64.AppImage`**.
+2. Make it executable and run it:
+   ```bash
+   chmod +x STT.Typer.Pro_0.2.0_amd64.AppImage
+   ./STT.Typer.Pro_0.2.0_amd64.AppImage
+   ```
+
+#### Linux CLI (for global hotkey)
+Download **`stt-typer-pro-linux-x86_64`**, install it to your `PATH`, and bind `stt-typer toggle` in your desktop environment's keyboard shortcuts:
+```bash
+install -Dm755 stt-typer-pro-linux-x86_64 ~/.local/bin/stt-typer
+```
+
+---
+
+### Windows (10 / 11)
+
+1. Download either:
+   - **`STT.Typer.Pro_0.2.0_x64-setup.exe`** (recommended NSIS installer), or
+   - **`STT.Typer.Pro_0.2.0_x64_en-US.msi`** (MSI installer).
+2. Double-click the downloaded file and follow the installer steps.
+   - *If Windows SmartScreen appears*: click **More info** → **Run anyway** (the installer is unsigned).
+3. Launch **STT Typer Pro** from the Start Menu (it appears in the system tray).
+4. *(Optional CLI)* Download **`stt-typer-pro-windows-x86_64.exe`**, rename it to `stt-typer.exe`, and place it in a folder on your `PATH` (e.g. `C:\Users\<You>\bin\`) to bind `stt-typer toggle` with a hotkey tool like AutoHotkey or PowerToys.
+
+---
+
+### macOS (Apple Silicon & Intel)
+
+1. Download the right `.dmg` for your Mac:
+   - **Apple Silicon (M1 / M2 / M3 / M4)**: **`STT.Typer.Pro_0.2.0_aarch64.dmg`**
+   - **Intel Mac**: **`STT.Typer.Pro_0.2.0_x64.dmg`**
+2. Open the `.dmg` file and drag **STT Typer Pro** into your **Applications** folder.
+3. Launch **STT Typer Pro** from Applications.
+   - *If macOS says the app cannot be verified*: right-click the app in Applications → **Open** → **Open** (or run `xattr -cr "/Applications/STT Typer Pro.app"`).
+4. Grant permissions when prompted in **System Settings → Privacy & Security**:
+   - **Microphone** (to record your voice)
+   - **Accessibility** (if using auto-type / paste)
+5. *(Optional CLI)* Download **`stt-typer-pro-macos-arm64`** (Apple Silicon) or **`stt-typer-pro-macos-x86_64`** (Intel):
+   ```bash
+   chmod +x stt-typer-pro-macos-*
+   sudo mv stt-typer-pro-macos-* /usr/local/bin/stt-typer
+   ```
 
 ---
 
