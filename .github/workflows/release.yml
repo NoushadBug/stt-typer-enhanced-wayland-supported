@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            args: ''
+            cli_asset: stt-typer-linux-x86_64
+            cli_bin: rust/target/release/stt-typer
+          - platform: windows-latest
+            args: ''
+            cli_asset: stt-typer-windows-x86_64.exe
+            cli_bin: rust/target/release/stt-typer.exe
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+            cli_asset: stt-typer-macos-arm64
+            cli_bin: rust/target/aarch64-apple-darwin/release/stt-typer
+          - platform: macos-13
+            args: '--target x86_64-apple-darwin'
+            cli_asset: stt-typer-macos-x86_64
+            cli_bin: rust/target/x86_64-apple-darwin/release/stt-typer
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libasound2-dev \
+            libxdo-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libgtk-3-dev \
+            libssl-dev \
+            pkg-config \
+            rpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: rust/app/ui/package-lock.json
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || matrix.platform == 'macos-13' && 'x86_64-apple-darwin' || '' }}
+
+      - name: Install UI dependencies
+        run: npm --prefix rust/app/ui ci
+
+      - name: Build CLI binary
+        run: |
+          cargo build --release --manifest-path rust/Cargo.toml ${{ matrix.args }}
+          cp "${{ matrix.cli_bin }}" "${{ matrix.cli_asset }}"
+
+      - name: Build and publish Tauri app installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: rust/app
+          tagName: ${{ github.event.inputs.tag || github.ref_name }}
+          releaseName: 'stt-typer ${{ github.event.inputs.tag || github.ref_name }}'
+          releaseBody: 'Cross-platform release of **stt-typer** (system tray app, settings window, and CLI). Download the installer for your operating system below.'
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      - name: Upload standalone CLI binary to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: ${{ matrix.cli_asset }}
