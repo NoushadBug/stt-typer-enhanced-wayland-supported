@@ -32,7 +32,7 @@ jobs:
             args: '--target aarch64-apple-darwin'
             cli_asset: stt-typer-macos-arm64
             cli_bin: rust/target/aarch64-apple-darwin/release/stt-typer
-          - platform: macos-13
+          - platform: macos-latest
             args: '--target x86_64-apple-darwin'
             cli_asset: stt-typer-macos-x86_64
             cli_bin: rust/target/x86_64-apple-darwin/release/stt-typer
@@ -49,7 +49,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
@@ -73,7 +72,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || matrix.platform == 'macos-13' && 'x86_64-apple-darwin' || '' }}
+          targets: ${{ contains(matrix.args, 'aarch64-apple-darwin') && 'aarch64-apple-darwin' || contains(matrix.args, 'x86_64-apple-darwin') && 'x86_64-apple-darwin' || '' }}
 
       - name: Install UI dependencies
         run: npm --prefix rust/app/ui ci

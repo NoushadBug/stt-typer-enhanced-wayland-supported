@@ -59,13 +59,15 @@ fn truncate(s: &str, max_chars: usize) -> &str {
 fn notify(summary: &str, body: &str, icon: &str) {
     use notify_rust::Notification;
     use notify_rust::Timeout;
-    let result = Notification::new()
+    let mut notification = Notification::new();
+    notification
         .summary(summary)
         .body(body)
         .icon(icon)
-        .timeout(Timeout::Milliseconds(500))
-        .hint(notify_rust::Hint::Transient(true))
-        .show();
+        .timeout(Timeout::Milliseconds(500));
+    #[cfg(target_os = "linux")]
+    notification.hint(notify_rust::Hint::Transient(true));
+    let result = notification.show();
     if let Err(e) = result {
         log::debug!("notification failed: {e}");
     }

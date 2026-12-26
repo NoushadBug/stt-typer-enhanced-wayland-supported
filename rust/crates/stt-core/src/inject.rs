@@ -18,6 +18,7 @@
 //! * ASCII on Linux: uinput typing → uinput Ctrl+V paste
 //! * Windows/macOS: enigo text entry (macOS needs Accessibility access)
 
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
 pub const MSG_PASTE_ONLY: &str = "Text in clipboard (paste-only mode)";
@@ -387,18 +388,33 @@ fn keymaps() -> (
 /// Accessibility permission (System Settings → Privacy & Security).
 #[cfg(not(target_os = "linux"))]
 fn type_via_enigo(text: &str) -> bool {
-    use enigo::{Enigo, KeyboardControllable};
-    let mut enigo = Enigo::new();
-    enigo.key_sequence(text);
+    use enigo::{Enigo, Keyboard, Settings};
+    let Ok(mut enigo) = Enigo::new(&Settings::default()) else {
+        log::warn!("failed to initialize enigo for text entry");
+        return false;
+    };
+    if let Err(e) = enigo.text(text) {
+        log::warn!("enigo text entry failed: {e}");
+        return false;
+    }
     true
 }
 
-/// Ctrl+V through enigo (used by the non-ASCII paste path).
+/// Cmd+V (macOS) or Ctrl+V (Windows) through enigo (non-ASCII paste path).
 #[cfg(not(target_os = "linux"))]
 fn paste_via_enigo() -> bool {
-    use enigo::{Enigo, Key, KeyboardControllable};
-    let mut enigo = Enigo::new();
-    enigo.key_click(Key::Control);
+    use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+    let Ok(mut enigo) = Enigo::new(&Settings::default()) else {
+        log::warn!("failed to initialize enigo for paste");
+        return false;
+    };
+    #[cfg(target_os = "macos")]
+    let modifier = Key::Meta;
+    #[cfg(not(target_os = "macos"))]
+    let modifier = Key::Control;
+    let _ = enigo.key(modifier, Direction::Press);
+    let _ = enigo.key(Key::Unicode('v'), Direction::Click);
+    let _ = enigo.key(modifier, Direction::Release);
     true
 }
 

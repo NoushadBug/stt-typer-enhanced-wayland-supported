@@ -232,6 +232,7 @@ async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: boo
     Ok(())
 }
 
+#[cfg(not(windows))]
 fn install_stop_signal(stop: &Arc<AtomicBool>) {
     let stop = stop.clone();
     let signals = signal_hook::iterator::Signals::new([
@@ -247,6 +248,13 @@ fn install_stop_signal(stop: &Arc<AtomicBool>) {
             });
         }
         Err(e) => log::warn!("cannot install signal handlers: {e}"),
+    }
+}
+
+#[cfg(windows)]
+fn install_stop_signal(stop: &Arc<AtomicBool>) {
+    if let Err(e) = signal_hook::flag::register(signal_hook::consts::SIGINT, stop.clone()) {
+        log::warn!("cannot install signal handler: {e}");
     }
 }
 
