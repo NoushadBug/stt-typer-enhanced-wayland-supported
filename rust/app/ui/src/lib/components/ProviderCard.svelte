@@ -98,6 +98,20 @@
   </div>
 
   {#if activeTab === 'gemini'}
+    <ToggleSwitch
+      id="gemini-first"
+      checked={!draft.groqEnabled && !draft.kiloEnabled}
+      label="Use Google Gemini first"
+      description="Disables Groq and Kilo priority so Gemini is tried immediately"
+      onchange={(useGeminiFirst) => {
+        if (useGeminiFirst) {
+          onChange({ ...draft, groqEnabled: false, kiloEnabled: false });
+        } else {
+          onChange({ ...draft, groqEnabled: true });
+        }
+      }}
+    />
+
     <div class="field-group">
       <div class="label-row">
         <span class="field-label">API Keys</span>
