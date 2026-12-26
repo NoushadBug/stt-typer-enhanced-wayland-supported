@@ -67,6 +67,7 @@ export const api = {
   quitTray: () => tauriCore().invoke<void>('quit_tray'),
   openSettings: () => tauriCore().invoke<void>('open_settings'),
   hidePopup: () => tauriCore().invoke<void>('hide_popup'),
+  listInputDevices: () => tauriCore().invoke<string[]>('list_input_devices'),
   /** Announce the page; the reply says whether to run the self-test (`--selftest`). */
   frontendReady: (page: Page) => tauriCore().invoke<boolean>('frontend_ready', { page }),
   selftestReport: (ok: boolean, message: string) =>

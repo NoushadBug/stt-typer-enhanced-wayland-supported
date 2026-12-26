@@ -105,6 +105,11 @@ pub fn hide_popup(app: AppHandle) {
     crate::ui::hide_popup(&app);
 }
 
+#[tauri::command]
+pub fn list_input_devices() -> Vec<String> {
+    stt_core::audio::list_input_devices()
+}
+
 /// A page that talks to the tray.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]

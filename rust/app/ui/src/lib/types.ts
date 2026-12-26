@@ -10,6 +10,7 @@ export type Page = 'settings' | 'popup';
 export interface Settings {
   language: Language;
   autoType: boolean;
+  inputDevice: string;
   customInstructions: string;
   groqEnabled: boolean;
   groqApiKey: string;
@@ -43,6 +44,7 @@ export interface Status {
 export interface FormDraft {
   language: Language;
   autoType: boolean;
+  inputDevice: string;
   customInstructions: string;
   groqEnabled: boolean;
   groqApiKey: string;

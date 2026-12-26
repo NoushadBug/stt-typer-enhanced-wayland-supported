@@ -136,6 +136,8 @@ pub struct Config {
     pub language: Language,
     /// true = type into the focused app; false = paste-only (clipboard).
     pub auto_type: bool,
+    /// Optional input device name; None = system default microphone.
+    pub input_device: Option<String>,
     /// User-authored instructions appended to every transcription prompt
     /// as the highest-priority section. Empty/absent = built-in rules only.
     pub custom_instructions: String,
@@ -149,6 +151,7 @@ impl Default for Config {
         Config {
             language: Language::English,
             auto_type: true,
+            input_device: None,
             custom_instructions: String::new(),
             groq: GroqConfig::default(),
             kilo: KiloConfig::default(),

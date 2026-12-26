@@ -76,6 +76,7 @@ pub fn run() {
             commands::quit_tray,
             commands::open_settings,
             commands::hide_popup,
+            commands::list_input_devices,
             commands::frontend_ready,
             commands::frontend_error,
             commands::selftest_report,

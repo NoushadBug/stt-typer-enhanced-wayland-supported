@@ -4,10 +4,11 @@
 
   interface Props {
     draft: FormDraft;
+    inputDevices: string[];
     onChange: (next: FormDraft) => void;
   }
 
-  let { draft, onChange }: Props = $props();
+  let { draft, inputDevices, onChange }: Props = $props();
 
   function setLanguage(language: Language) {
     onChange({ ...draft, language });
@@ -43,6 +44,24 @@
     </div>
   </div>
 
+  <div class="field-group">
+    <label for="input-device" class="field-label">Microphone</label>
+    <select
+      id="input-device"
+      class="device-select"
+      value={draft.inputDevice}
+      onchange={(e) => onChange({ ...draft, inputDevice: e.currentTarget.value })}
+    >
+      <option value="">System Default (Auto)</option>
+      {#if draft.inputDevice && !inputDevices.includes(draft.inputDevice)}
+        <option value={draft.inputDevice}>{draft.inputDevice} (Unavailable)</option>
+      {/if}
+      {#each inputDevices as device (device)}
+        <option value={device}>{device}</option>
+      {/each}
+    </select>
+  </div>
+
   <div class="toggles">
     <ToggleSwitch
       id="auto-type"
@@ -74,5 +93,30 @@
     flex-direction: column;
     gap: 10px;
     margin-top: 2px;
+  }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field-group .field-label {
+    margin-bottom: 0;
+  }
+
+  .device-select {
+    width: 100%;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    color: var(--text-primary);
+    padding: 8px 10px;
+    font-size: 12.5px;
+    outline: none;
+  }
+
+  .device-select:focus {
+    border-color: var(--border-focus);
   }
 </style>

@@ -29,6 +29,7 @@
   let saved = $state<Settings | null>(null);
   let draft = $state<FormDraft | null>(null);
   let status = $state<Status>(DEFAULT_STATUS);
+  let inputDevices = $state<string[]>([]);
   let activeProvider = $state<ProviderTab>('gemini');
   let configPath = $state('');
   let version = $state('');
@@ -102,10 +103,11 @@
 
     (async () => {
       try {
-        const [info, loadedSettings, initialStatus] = await Promise.all([
+        const [info, loadedSettings, initialStatus, devices] = await Promise.all([
           api.getAppInfo(),
           api.getSettings(),
           api.getStatus(),
+          api.listInputDevices().catch(() => []),
         ]);
 
         configPath = info.configPath;
@@ -114,6 +116,7 @@
         saved = loadedSettings;
         draft = settingsToDraft(loadedSettings);
         status = initialStatus;
+        inputDevices = devices;
         activeProvider = loadedSettings.groqEnabled
           ? 'groq'
           : loadedSettings.kiloEnabled
@@ -183,7 +186,7 @@
           </div>
 
           <div class="col">
-            <GeneralCard {draft} onChange={updateDraft} />
+            <GeneralCard {draft} {inputDevices} onChange={updateDraft} />
             <HotkeyCard />
           </div>
         </div>

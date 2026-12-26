@@ -23,7 +23,9 @@ use crate::inject::{self, InjectOutcome};
 use crate::kilo::KiloProvider;
 use crate::level;
 use crate::prompt::compose_prompt;
-use crate::provider::{transcribe_with_chain, ChainSuccess, TranscriptionProvider};
+use crate::provider::{
+    transcribe_with_chain_progress, ChainSuccess, TranscriptionProvider,
+};
 use crate::retry;
 use crate::state::{self, StateFields};
 
@@ -46,7 +48,7 @@ fn report(state: &str, language: Language, auto_type: bool, detail: Option<&str>
 /// Run one full session. `retry_mode` re-transcribes the kept failed
 /// recording instead of recording anew (`main.py --retry`).
 pub async fn run_session(cfg: Config, retry_mode: bool) -> Result<()> {
-    if !cfg.kilo.enabled && cfg.gemini.keys.is_empty() {
+    if !cfg.groq.enabled && !cfg.kilo.enabled && cfg.gemini.keys.is_empty() {
         feedback("error", "No API key configured");
         report(
             state::STATE_ERROR,
@@ -86,8 +88,9 @@ pub async fn run_session(cfg: Config, retry_mode: bool) -> Result<()> {
 
     let recording = {
         let stop = stop.clone();
+        let input_device = cfg.input_device.clone();
         let result = tokio::task::spawn_blocking(move || {
-            audio::record_until(&stop, |rms| {
+            audio::record_until_device(input_device.as_deref(), &stop, |rms| {
                 if let Some(feed) = loudness.as_mut() {
                     feed.push(rms);
                 }
@@ -156,13 +159,17 @@ async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: boo
     );
     let backend = GeminiHttp::new();
 
-    let transcript = match transcribe_with_chain(
+    let on_progress = |msg: &str| {
+        report(state::STATE_PROCESSING, language, cfg.auto_type, Some(msg));
+    };
+    let transcript = match transcribe_with_chain_progress(
         groq_ref,
         kilo_ref,
         &mut rotation,
         &backend,
         Path::new(AUDIO_FILE),
         &prompt,
+        Some(&on_progress),
     )
     .await
     {

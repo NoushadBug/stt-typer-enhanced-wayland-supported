@@ -39,7 +39,7 @@
       case 'recording':
         return 'Listening…';
       case 'transcribing':
-        return `Processing with ${providerName}…`;
+        return status.detail || `Processing with ${providerName}…`;
       case 'typing':
         return status.autoType ? 'Typing…' : 'Copying…';
       case 'error':
@@ -161,7 +161,13 @@
           </svg>
         </div>
 
-        <span class="label" data-tauri-drag-region>{labelText}</span>
+        <span
+          class={['label', isBusy && 'is-processing']}
+          data-tauri-drag-region
+          title={labelText}
+        >
+          {labelText}
+        </span>
         {#if isRecording}
           <span class="timer mono" data-tauri-drag-region>{formattedTime}</span>
         {/if}
@@ -312,6 +318,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .label.is-processing {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
   }
 
   .timer {

@@ -27,6 +27,7 @@ export function settingsToDraft(settings: Settings): FormDraft {
   return {
     language: settings.language,
     autoType: settings.autoType,
+    inputDevice: settings.inputDevice,
     customInstructions: settings.customInstructions,
     groqEnabled: settings.groqEnabled,
     groqApiKey: settings.groqApiKey,
@@ -44,6 +45,7 @@ export function draftToSettings(draft: FormDraft): Settings {
   return {
     language: draft.language,
     autoType: draft.autoType,
+    inputDevice: draft.inputDevice.trim(),
     customInstructions: draft.customInstructions.trim(),
     groqEnabled: draft.groqEnabled,
     groqApiKey: draft.groqApiKey.trim(),
@@ -79,6 +81,7 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
   const current = draftToSettings(draft);
   const baseline: Settings = {
     ...saved,
+    inputDevice: saved.inputDevice.trim(),
     customInstructions: saved.customInstructions.trim(),
     groqApiKey: saved.groqApiKey.trim(),
     groqModel: saved.groqModel.trim(),
@@ -91,6 +94,7 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
   return (
     current.language !== baseline.language ||
     current.autoType !== baseline.autoType ||
+    current.inputDevice !== baseline.inputDevice ||
     current.customInstructions !== baseline.customInstructions ||
     current.groqEnabled !== baseline.groqEnabled ||
     current.groqApiKey !== baseline.groqApiKey ||

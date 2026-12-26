@@ -12,6 +12,7 @@ pub const MAX_INSTRUCTIONS_CHARS: usize = 4000;
 pub struct Settings {
     pub language: Language,
     pub auto_type: bool,
+    pub input_device: String,
     pub custom_instructions: String,
     pub groq_enabled: bool,
     pub groq_api_key: String,
@@ -30,6 +31,7 @@ impl Settings {
         Settings {
             language: cfg.language,
             auto_type: cfg.auto_type,
+            input_device: cfg.input_device.clone().unwrap_or_default(),
             custom_instructions: cfg.custom_instructions.clone(),
             groq_enabled: cfg.groq.enabled,
             groq_api_key: cfg.groq.api_key.clone().unwrap_or_default(),
@@ -66,6 +68,7 @@ impl Settings {
             return Err("Add at least one Gemini model.".into());
         }
         Ok(Settings {
+            input_device: self.input_device.trim().to_string(),
             custom_instructions,
             groq_model,
             groq_api_key: self.groq_api_key.trim().to_string(),
@@ -82,6 +85,8 @@ impl Settings {
     pub fn apply(&self, cfg: &mut Config) {
         cfg.language = self.language;
         cfg.auto_type = self.auto_type;
+        let device = self.input_device.trim();
+        cfg.input_device = (!device.is_empty()).then(|| device.to_string());
         cfg.custom_instructions = self.custom_instructions.clone();
         cfg.groq.enabled = self.groq_enabled;
         cfg.groq.api_key = (!self.groq_api_key.is_empty()).then(|| self.groq_api_key.clone());
@@ -121,6 +126,7 @@ mod tests {
         Settings {
             language: Language::English,
             auto_type: false,
+            input_device: String::new(),
             custom_instructions: String::new(),
             groq_enabled: false,
             groq_api_key: String::new(),

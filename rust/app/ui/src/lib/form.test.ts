@@ -14,6 +14,7 @@ function sampleSettings(): Settings {
   return {
     language: 'en',
     autoType: true,
+    inputDevice: '',
     customInstructions: 'Preserve technical terms.',
     groqEnabled: false,
     groqApiKey: '',

@@ -121,30 +121,57 @@ pub async fn transcribe_with_chain(
     wav: &Path,
     prompt: &str,
 ) -> Result<ChainSuccess, ChainFailure> {
+    transcribe_with_chain_progress(groq, kilo, gemini, gemini_backend, wav, prompt, None).await
+}
+
+pub type ProgressCallback<'a> = &'a (dyn Fn(&str) + Send + Sync);
+
+pub async fn transcribe_with_chain_progress(
+    groq: Option<&dyn TranscriptionProvider>,
+    kilo: Option<&dyn TranscriptionProvider>,
+    gemini: &mut GeminiRotation,
+    gemini_backend: &dyn GeminiBackend,
+    wav: &Path,
+    prompt: &str,
+    on_progress: Option<ProgressCallback<'_>>,
+) -> Result<ChainSuccess, ChainFailure> {
     let mut attempts: Vec<String> = Vec::new();
+    let emit = |msg: &str| {
+        if let Some(cb) = on_progress {
+            cb(msg);
+        }
+    };
 
     if let Some(groq) = groq {
         log::info!("chain: trying {} first", groq.name());
+        emit("Trying Groq Whisper…");
         match groq.transcribe(wav, prompt).await {
             Ok(text) if !text.trim().is_empty() => {
                 log::info!("chain: {} transcribed", groq.name());
                 return Ok(ChainSuccess::Groq(text));
             }
             Ok(_) => attempts.push("groq: empty response".into()),
-            Err(e) => attempts.push(format!("groq: {e}")),
+            Err(e) => {
+                attempts.push(format!("groq: {e}"));
+                emit(&format!("Groq: {e}, switching…"));
+            }
         }
         log::info!("chain: {} failed, continuing chain", groq.name());
     }
 
     if let Some(kilo) = kilo {
         log::info!("chain: trying {}", kilo.name());
+        emit("Trying Kilo Code…");
         match kilo.transcribe(wav, prompt).await {
             Ok(text) if !text.trim().is_empty() => {
                 log::info!("chain: {} transcribed", kilo.name());
                 return Ok(ChainSuccess::Kilo(text));
             }
             Ok(_) => attempts.push("kilo: empty response".into()),
-            Err(e) => attempts.push(format!("kilo: {e}")),
+            Err(e) => {
+                attempts.push(format!("kilo: {e}"));
+                emit("Kilo failed, switching to Gemini…");
+            }
         }
         log::info!("chain: {} failed, falling back to Gemini", kilo.name());
     }
@@ -157,6 +184,7 @@ pub async fn transcribe_with_chain(
         };
         attempt_count += 1;
         log::info!("chain: attempt {attempt_count}/{max_attempts} with model '{model}'");
+        emit(&format!("Trying {model}…"));
         match gemini_backend.call(&key, &model, wav, prompt).await {
             Ok(text) if !text.trim().is_empty() => {
                 gemini.mark_success(&key, &model);
@@ -174,6 +202,7 @@ pub async fn transcribe_with_chain(
                 attempts.push(format!("{model}: {e}"));
                 match e {
                     TranscribeError::RateLimited | TranscribeError::Server => {
+                        emit(&format!("Rate limited, switching from {model}…"));
                         gemini.mark_key_and_model_failed(&key, &model);
                         if gemini.remaining_keys() > 0 && gemini.remaining_models() > 0 {
                             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -182,6 +211,7 @@ pub async fn transcribe_with_chain(
                         break;
                     }
                     TranscribeError::ModelNotFound | TranscribeError::Capability => {
+                        emit(&format!("Switching from {model}…"));
                         gemini.mark_model_failed(&model);
                         if gemini.remaining_models() > 0 {
                             continue;
@@ -189,6 +219,7 @@ pub async fn transcribe_with_chain(
                         break;
                     }
                     TranscribeError::Auth => {
+                        emit("Key rejected, switching key…");
                         gemini.mark_key_failed(&key);
                         if gemini.remaining_keys() > 0 {
                             continue;

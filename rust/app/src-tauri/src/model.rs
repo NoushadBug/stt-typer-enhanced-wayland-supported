@@ -178,7 +178,7 @@ impl Observer {
                         {
                             view.language = language;
                         }
-                        if phase == Phase::Error {
+                        if matches!(phase, Phase::Error | Phase::Transcribing) {
                             view.detail = data
                                 .get("detail")
                                 .and_then(|v| v.as_str())

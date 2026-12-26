@@ -36,6 +36,21 @@ const MEAN_SQUARE_UNIT: f32 = 1.0 / 2147483648.0;
 const ONE_CHUNK: u64 = 1 << 32;
 const CHUNK_COUNT: u64 = 0xFFFF_FFFF_0000_0000;
 
+/// List available input device names on the default audio host.
+pub fn list_input_devices() -> Vec<String> {
+    let host = cpal::default_host();
+    let Ok(devices) = host.input_devices() else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = devices
+        .filter_map(|d| d.name().ok())
+        .filter(|n| !n.trim().is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// Record from the default input device until `stop` becomes true, calling
 /// `on_level` every [`level::TICK`] with the loudness since the last call
 /// (RMS, 0..1) — the loudest stretch of it, so a short syllable is never
@@ -43,10 +58,29 @@ const CHUNK_COUNT: u64 = 0xFFFF_FFFF_0000_0000;
 ///
 /// Blocks the calling thread. The stream is dropped (flushing cpal's internal
 /// buffers) before returning.
-pub fn record_until(stop: &AtomicBool, mut on_level: impl FnMut(f32)) -> Result<Recording> {
+pub fn record_until(stop: &AtomicBool, on_level: impl FnMut(f32)) -> Result<Recording> {
+    record_until_device(None, stop, on_level)
+}
+
+/// Record from `device_name` (or the system default when `None` or not found).
+pub fn record_until_device(
+    device_name: Option<&str>,
+    stop: &AtomicBool,
+    mut on_level: impl FnMut(f32),
+) -> Result<Recording> {
     let host = cpal::default_host();
-    let device = host
-        .default_input_device()
+    let requested = device_name.map(str::trim).filter(|s| !s.is_empty());
+    let chosen = requested.and_then(|target| {
+        host.input_devices()
+            .ok()
+            .and_then(|mut devs| devs.find(|d| d.name().ok().as_deref() == Some(target)))
+            .or_else(|| {
+                log::warn!("configured microphone {target:?} not found; falling back to default");
+                None
+            })
+    });
+    let device = chosen
+        .or_else(|| host.default_input_device())
         .context("no default input device — is a microphone connected?")?;
     let supported = device
         .default_input_config()
