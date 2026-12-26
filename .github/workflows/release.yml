@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v0.1.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v0.2.0'
 
 permissions:
   contents: write
@@ -22,19 +22,19 @@ jobs:
         include:
           - platform: ubuntu-22.04
             args: ''
-            cli_asset: stt-typer-linux-x86_64
+            cli_asset: stt-typer-pro-linux-x86_64
             cli_bin: rust/target/release/stt-typer
           - platform: windows-latest
             args: ''
-            cli_asset: stt-typer-windows-x86_64.exe
+            cli_asset: stt-typer-pro-windows-x86_64.exe
             cli_bin: rust/target/release/stt-typer.exe
           - platform: macos-latest
             args: '--target aarch64-apple-darwin'
-            cli_asset: stt-typer-macos-arm64
+            cli_asset: stt-typer-pro-macos-arm64
             cli_bin: rust/target/aarch64-apple-darwin/release/stt-typer
           - platform: macos-latest
             args: '--target x86_64-apple-darwin'
-            cli_asset: stt-typer-macos-x86_64
+            cli_asset: stt-typer-pro-macos-x86_64
             cli_bin: rust/target/x86_64-apple-darwin/release/stt-typer
 
     runs-on: ${{ matrix.platform }}
@@ -89,8 +89,8 @@ jobs:
         with:
           projectPath: rust/app
           tagName: ${{ github.event.inputs.tag || github.ref_name }}
-          releaseName: 'stt-typer ${{ github.event.inputs.tag || github.ref_name }}'
-          releaseBody: 'Cross-platform release of **stt-typer** (system tray app, settings window, and CLI). Download the installer for your operating system below.'
+          releaseName: 'STT Typer Pro ${{ github.event.inputs.tag || github.ref_name }}'
+          releaseBody: 'Cross-platform release of **STT Typer Pro** (system tray app, settings window, and CLI). Download the installer for your operating system below.'
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

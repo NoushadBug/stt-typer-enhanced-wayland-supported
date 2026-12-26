@@ -35,7 +35,7 @@ done
 install -Dm644 /dev/stdin "$DATA/applications/stt-typer.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=stt-typer
+Name=STT Typer Pro
 Comment=Voice dictation - system tray and settings
 Exec=stt-typer-tray
 Icon=stt-typer

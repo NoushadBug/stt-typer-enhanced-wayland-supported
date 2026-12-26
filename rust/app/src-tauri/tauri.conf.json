@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "stt-typer",
+  "productName": "STT Typer Pro",
   "mainBinaryName": "stt-typer-tray",
-  "version": "0.1.0",
-  "identifier": "com.noushad.stt-typer",
+  "version": "0.2.0",
+  "identifier": "com.noushad.stt-typer-pro",
   "build": {
     "beforeBuildCommand": "npm --prefix ../ui run build",
     "frontendDist": "../ui/dist"

@@ -1,7 +1,7 @@
-# stt-typer
+# STT Typer Pro
 
 <p align="center">
-  <img src="docs/images/app-icon.png" alt="stt-typer app icon" width="120" />
+  <img src="docs/images/app-icon.png" alt="STT Typer Pro app icon" width="120" />
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/recording-overlay.png" alt="stt-typer floating recording overlay" width="520" />
+  <img src="docs/images/recording-overlay.png" alt="STT Typer Pro floating recording overlay" width="520" />
   <br/>
   <sub>Floating recording overlay — live timer, active language toggle (<code>EN</code>/<code>BN</code>), quick settings gear, stop, and cancel buttons.</sub>
 </p>
@@ -32,18 +32,18 @@
 
 ## Download & Install
 
-Go to the **[Releases page](https://github.com/NoushadBug/stt-typer-enhanced-wayland-supported/releases)** and download the file for your system:
+Go to the **[Releases page](https://github.com/NoushadBug/stt-typer-pro/releases)** and download the file for your system:
 
 | Operating System | File to Download | How to Install |
 | --- | --- | --- |
-| **Ubuntu / Debian / Zorin / Mint** | `*.deb` | `sudo apt install ./stt-typer_*.deb` |
-| **Fedora / RHEL / openSUSE** | `*.rpm` | `sudo dnf install ./stt-typer-*.rpm` |
-| **Arch Linux / Any Linux** | `*.AppImage` | `chmod +x stt-typer*.AppImage && ./stt-typer*.AppImage` |
+| **Ubuntu / Debian / Zorin / Mint** | `*.deb` | `sudo apt install ./STT\ Typer\ Pro_*.deb` |
+| **Fedora / RHEL / openSUSE** | `*.rpm` | `sudo dnf install ./STT\ Typer\ Pro-*.rpm` |
+| **Arch Linux / Any Linux** | `*.AppImage` | `chmod +x "STT Typer Pro"*.AppImage && ./"STT Typer Pro"*.AppImage` |
 | **Windows 10 / 11** | `*-setup.exe` or `*.msi` | Double-click and follow the installer |
-| **macOS (Apple Silicon M1/M2/M3/M4)** | `*_aarch64.dmg` | Open `.dmg` and drag **stt-typer** to Applications |
-| **macOS (Intel)** | `*_x64.dmg` | Open `.dmg` and drag **stt-typer** to Applications |
+| **macOS (Apple Silicon M1/M2/M3/M4)** | `*_aarch64.dmg` | Open `.dmg` and drag **STT Typer Pro** to Applications |
+| **macOS (Intel)** | `*_x64.dmg` | Open `.dmg` and drag **STT Typer Pro** to Applications |
 
-Each release also includes a standalone **`stt-typer`** CLI binary (`stt-typer-linux-x86_64`, `stt-typer-windows-x86_64.exe`, `stt-typer-macos-arm64`, `stt-typer-macos-x86_64`). Put it on your `PATH` (for example `~/.local/bin/stt-typer` on Linux/macOS) to bind a global keyboard shortcut.
+Each release also includes a standalone **`stt-typer-pro`** CLI binary (`stt-typer-pro-linux-x86_64`, `stt-typer-pro-windows-x86_64.exe`, `stt-typer-pro-macos-arm64`, `stt-typer-pro-macos-x86_64`). Put it on your `PATH` (for example `~/.local/bin/stt-typer` on Linux/macOS) to bind a global keyboard shortcut.
 
 ---
 

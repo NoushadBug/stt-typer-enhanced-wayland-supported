@@ -39,7 +39,7 @@
     </div>
     <div class="brand-text">
       <div class="title-row">
-        <h1 class="app-title">stt-typer</h1>
+        <h1 class="app-title">STT Typer Pro</h1>
         <span class="status-pill" data-phase={status.phase}>
           <span class="dot {phaseDotClass}"></span>
           {status.stateLabel}

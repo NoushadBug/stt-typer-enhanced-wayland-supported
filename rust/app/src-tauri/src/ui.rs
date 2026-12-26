@@ -39,7 +39,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
-        .title("stt-typer settings")
+        .title("STT Typer Pro settings")
         .inner_size(860.0, 940.0)
         .min_inner_size(640.0, 620.0)
         .center()
@@ -123,7 +123,7 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
         POPUP_WINDOW,
         WebviewUrl::App("index.html?view=popup".into()),
     )
-        .title("stt-typer")
+        .title("STT Typer Pro")
         .inner_size(POPUP_WIDTH, POPUP_HEIGHT)
         .min_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
         .max_inner_size(POPUP_WIDTH, POPUP_HEIGHT)
@@ -206,7 +206,7 @@ fn position_popup_top_center(app: &AppHandle, window: &WebviewWindow<Wry>) {
 /// The same page, never shown, for `--selftest`.
 pub fn open_hidden(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
-        .title("stt-typer settings")
+        .title("STT Typer Pro settings")
         .visible(false)
         .build()?;
     hide_on_close(&window, || {});
