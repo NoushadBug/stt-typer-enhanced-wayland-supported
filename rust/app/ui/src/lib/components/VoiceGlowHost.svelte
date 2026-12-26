@@ -57,15 +57,18 @@
         colorVariant: 'colorful',
         active: isRecording,
         level: () => beamInput(level),
-        // The session gates its level against room noise already, and a
-        // pause must show nothing at all: no threshold of the beam's own, no
-        // floor under it.
         threshold: 0,
-        idle: 0,
+        idle: 0.14,
+        sensitivity: 2.2,
+        reach: 1.8,
+        spread: 1.25,
+        glowHeight: 1.45,
+        innerHeight: 1.5,
+        bloomHeight: 1.4,
+        brightness: 1.35,
         attack: ATTACK_SECONDS,
         release: RELEASE_SECONDS,
         onLevel: (smoothed: number) => {
-          // The beam reports its smoothed level every frame; its strength follows it.
           if (phase === 'recording') setStrength(beamStrength(smoothed));
         },
         strength: isRecording ? 1 : 0,

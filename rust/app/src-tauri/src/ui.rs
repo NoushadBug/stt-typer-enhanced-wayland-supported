@@ -46,7 +46,6 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
 pub fn open_popup(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(POPUP_WINDOW) {
         enforce_popup_size(&window);
-        position_popup_top_center(app, &window);
         window.show()?;
         let _ = window.set_always_on_top(true);
         let _ = window.set_visible_on_all_workspaces(true);

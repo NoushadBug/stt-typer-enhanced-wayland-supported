@@ -1,19 +1,23 @@
 /**
- * What `voice-glow` does to its input: (1 - e^(-3x)) / (1 - e^-3). On its own
- * that flattens the top of the range — half the loudness reads as 90% glow —
- * so the loudness the session measures is sent through the inverse first.
+ * Amplify incoming mic loudness (0..1) so normal speech produces strong
+ * visual spikes while keeping silence at 0.
  */
 export function beamInput(level: number): number {
-  return -Math.log(1 - level * (1 - Math.exp(-3))) / 3;
+  const clamped = Math.min(1, Math.max(0, level));
+  if (clamped === 0) return 0;
+  return Math.min(1, Math.pow(clamped, 0.65));
 }
 
-/** A smoothed level this high shows the beam at full strength; below it, it fades out. */
-const FULL_STRENGTH_AT = 0.25;
+/** Low resting beam opacity when silent so the glow never vanishes completely. */
+const IDLE_STRENGTH = 0.28;
+/** Smoothed level at which the beam reaches full strength. */
+const FULL_STRENGTH_AT = 0.18;
 
 /**
- * Strength of every beam layer at a smoothed level. The beam keeps a dim
- * presence at level 0 of its own; this is what makes a pause show nothing.
+ * Strength of every beam layer at a smoothed level: rests at `IDLE_STRENGTH`
+ * when quiet and ramps to 1.0 as speech arrives.
  */
 export function beamStrength(smoothed: number): number {
-  return Math.min(1, Math.max(0, smoothed) / FULL_STRENGTH_AT);
+  const ratio = Math.min(1, Math.max(0, smoothed) / FULL_STRENGTH_AT);
+  return IDLE_STRENGTH + (1 - IDLE_STRENGTH) * ratio;
 }

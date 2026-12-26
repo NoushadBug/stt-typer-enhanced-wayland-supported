@@ -111,8 +111,8 @@
   });
 </script>
 
-<div class="popup-frame">
-  <div class="popup-card" data-phase={status.phase}>
+<div class="popup-frame" data-tauri-drag-region>
+  <div class="popup-card" data-phase={status.phase} data-tauri-drag-region>
     <VoiceGlowHost phase={status.phase} />
 
     <div class="popup-content" data-tauri-drag-region>
