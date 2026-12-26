@@ -37,6 +37,12 @@ pub enum InjectOutcome {
 
 /// Type (or paste) `text` according to `auto_type`.
 pub fn type_text(text: &str, auto_type: bool) -> InjectOutcome {
+    type_text_with_paste(text, auto_type, false)
+}
+
+/// Type (or paste) `text` according to `auto_type`. When `force_paste` is true
+/// (e.g. Bengali mode), always paste from the clipboard instead of typing keys.
+pub fn type_text_with_paste(text: &str, auto_type: bool, force_paste: bool) -> InjectOutcome {
     if !copy_to_clipboard(text) {
         log::warn!("Could not copy to clipboard");
     }
@@ -46,9 +52,16 @@ pub fn type_text(text: &str, auto_type: bool) -> InjectOutcome {
         return InjectOutcome::Clipboarded(MSG_PASTE_ONLY);
     }
 
-    // Non-ASCII (e.g. Bengali) cannot go through the uinput keymap — paste.
-    if !text.is_ascii() {
-        log::info!("Non-ASCII text detected, using clipboard paste");
+    // Bengali mode or non-ASCII text cannot go through the uinput keymap — paste.
+    if force_paste || !text.is_ascii() {
+        log::info!(
+            "{}",
+            if force_paste {
+                "Bengali mode active, force pasting from clipboard"
+            } else {
+                "Non-ASCII text detected, using clipboard paste"
+            }
+        );
         if paste_from_clipboard() {
             return InjectOutcome::Typed;
         }

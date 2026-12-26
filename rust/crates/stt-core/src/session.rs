@@ -197,7 +197,7 @@ async fn transcribe_and_finish(cfg: &Config, language: Language, retry_mode: boo
             let clean = text.trim();
             retry::save_last_output(clean);
             report(state::STATE_TYPING, language, cfg.auto_type, None);
-            match inject::type_text(clean, cfg.auto_type) {
+            match inject::type_text_with_paste(clean, cfg.auto_type, language.is_bengali()) {
                 InjectOutcome::Typed => feedback("done", clean),
                 InjectOutcome::Clipboarded(msg) => feedback("done", msg),
                 InjectOutcome::Failed(msg) => {
