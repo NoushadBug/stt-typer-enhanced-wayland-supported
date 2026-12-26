@@ -12,7 +12,7 @@
   let { draft, activeTab, onTabChange, onChange }: Props = $props();
 
   let revealedKeys = $state<Record<number, boolean>>({});
-  let revealGroqKey = $state(false);
+  let revealedGroqKeys = $state<Record<number, boolean>>({});
   let revealKiloKey = $state(false);
 
   const GROQ_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
@@ -35,6 +35,26 @@
     const next = draft.geminiKeys.filter((_, i) => i !== index);
     revealedKeys = {};
     onChange({ ...draft, geminiKeys: next.length > 0 ? next : [''] });
+  }
+
+  function toggleRevealGroqKey(index: number) {
+    revealedGroqKeys = { ...revealedGroqKeys, [index]: !revealedGroqKeys[index] };
+  }
+
+  function updateGroqKey(index: number, value: string) {
+    const next = [...draft.groqApiKeys];
+    next[index] = value;
+    onChange({ ...draft, groqApiKeys: next });
+  }
+
+  function addGroqKey() {
+    onChange({ ...draft, groqApiKeys: [...draft.groqApiKeys, ''] });
+  }
+
+  function removeGroqKey(index: number) {
+    const next = draft.groqApiKeys.filter((_, i) => i !== index);
+    revealedGroqKeys = {};
+    onChange({ ...draft, groqApiKeys: next.length > 0 ? next : [''] });
   }
 </script>
 
@@ -139,27 +159,46 @@
     />
 
     <div class="field-group">
-      <label for="groq-key" class="field-label">API Key</label>
-      <div class="key-row">
-        <input
-          id="groq-key"
-          type={revealGroqKey ? 'text' : 'password'}
-          class="mono"
-          value={draft.groqApiKey}
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="gsk_…"
-          oninput={(e) => onChange({ ...draft, groqApiKey: e.currentTarget.value })}
-        />
-        <button
-          type="button"
-          class="btn btn-ghost"
-          onclick={() => { revealGroqKey = !revealGroqKey; }}
-        >
-          {revealGroqKey ? 'Hide' : 'Show'}
-        </button>
+      <div class="label-row">
+        <span class="field-label">API Keys</span>
+        <button type="button" class="btn btn-ghost" onclick={addGroqKey}>+ Add Key</button>
       </div>
-      <p class="help-text">Create a key at console.groq.com/keys</p>
+      <div class="key-list">
+        {#each draft.groqApiKeys as key, index (index)}
+          <div class="key-row">
+            <input
+              type={revealedGroqKeys[index] ? 'text' : 'password'}
+              class="mono"
+              value={key}
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="gsk_…"
+              aria-label={`Groq API key ${index + 1}`}
+              oninput={(e) => updateGroqKey(index, e.currentTarget.value)}
+            />
+            <button
+              type="button"
+              class="btn btn-ghost"
+              onclick={() => toggleRevealGroqKey(index)}
+            >
+              {revealedGroqKeys[index] ? 'Hide' : 'Show'}
+            </button>
+            {#if draft.groqApiKeys.length > 1 || key.trim().length > 0}
+              <button
+                type="button"
+                class="btn btn-ghost"
+                onclick={() => removeGroqKey(index)}
+              >
+                Remove
+              </button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      <p class="help-text">
+        Automatically rotates to the next key on rate-limit, auth, timeout, or server errors.
+        Create keys at console.groq.com/keys
+      </p>
     </div>
 
     <div class="field-group">
@@ -190,12 +229,13 @@
         id="groq-translation"
         checked={draft.groqTranslationMode}
         label="Enable Translation Mode"
-        description="Translate Bengali audio to English (Groq Only)"
+        description="Translate spoken Bangla (or other languages) to English when English is selected"
         onchange={(groqTranslationMode) => onChange({ ...draft, groqTranslationMode })}
       />
       <p class="help-text notice">
-        When enabled, transcription outputs English text instead of Bengali.
-        Bengali audio is translated to English via Groq's translations endpoint.
+        Uses Groq's <code>/audio/translations</code> endpoint with <code>whisper-large-v3</code>
+        when English is selected. When Bengali is selected, <code>/audio/transcriptions</code>
+        outputs Bengali text.
       </p>
     </div>
   {:else}

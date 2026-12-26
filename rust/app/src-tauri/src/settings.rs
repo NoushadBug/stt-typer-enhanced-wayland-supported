@@ -15,8 +15,9 @@ pub struct Settings {
     pub input_device: String,
     pub custom_instructions: String,
     pub groq_enabled: bool,
-    pub groq_api_key: String,
+    pub groq_api_keys: Vec<String>,
     pub groq_model: String,
+    pub groq_translation_mode: bool,
     pub kilo_enabled: bool,
     /// Empty = try the free models without a key.
     pub kilo_api_key: String,
@@ -34,8 +35,9 @@ impl Settings {
             input_device: cfg.input_device.clone().unwrap_or_default(),
             custom_instructions: cfg.custom_instructions.clone(),
             groq_enabled: cfg.groq.enabled,
-            groq_api_key: cfg.groq.api_key.clone().unwrap_or_default(),
+            groq_api_keys: cfg.groq.effective_keys(),
             groq_model: cfg.groq.model.clone(),
+            groq_translation_mode: cfg.groq.translation_mode,
             kilo_enabled: cfg.kilo.enabled,
             kilo_api_key: cfg.kilo.api_key.clone().unwrap_or_default(),
             kilo_model: cfg.kilo.model.clone(),
@@ -71,7 +73,7 @@ impl Settings {
             input_device: self.input_device.trim().to_string(),
             custom_instructions,
             groq_model,
-            groq_api_key: self.groq_api_key.trim().to_string(),
+            groq_api_keys: clean_lines(&self.groq_api_keys),
             kilo_model,
             kilo_api_key: self.kilo_api_key.trim().to_string(),
             gemini_keys: clean_lines(&self.gemini_keys),
@@ -89,8 +91,10 @@ impl Settings {
         cfg.input_device = (!device.is_empty()).then(|| device.to_string());
         cfg.custom_instructions = self.custom_instructions.clone();
         cfg.groq.enabled = self.groq_enabled;
-        cfg.groq.api_key = (!self.groq_api_key.is_empty()).then(|| self.groq_api_key.clone());
+        cfg.groq.api_keys = self.groq_api_keys.clone();
+        cfg.groq.api_key = self.groq_api_keys.first().cloned();
         cfg.groq.model = self.groq_model.clone();
+        cfg.groq.translation_mode = self.groq_translation_mode;
         cfg.kilo.enabled = self.kilo_enabled;
         cfg.kilo.api_key = (!self.kilo_api_key.is_empty()).then(|| self.kilo_api_key.clone());
         cfg.kilo.model = self.kilo_model.clone();
@@ -129,8 +133,9 @@ mod tests {
             input_device: String::new(),
             custom_instructions: String::new(),
             groq_enabled: false,
-            groq_api_key: String::new(),
+            groq_api_keys: Vec::new(),
             groq_model: "whisper-large-v3-turbo".into(),
+            groq_translation_mode: false,
             kilo_enabled: true,
             kilo_api_key: String::new(),
             kilo_model: "kilo-auto/free".into(),

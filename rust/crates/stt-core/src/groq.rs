@@ -15,13 +15,16 @@ use crate::provider::{TranscribeError, TranscriptionProvider};
 /// Whisper's `prompt` parameter has a 224-token limit; keep hints concise.
 const MAX_WHISPER_PROMPT_CHARS: usize = 400;
 
+/// Model required for Groq's `/audio/translations` endpoint
+/// (`whisper-large-v3-turbo` does not support translations).
+const GROQ_TRANSLATION_MODEL: &str = "whisper-large-v3";
+
 pub struct GroqProvider {
     pub client: reqwest::Client,
     pub cfg: GroqConfig,
     pub language: Option<String>,
     pub custom_instructions: Option<String>,
-    /// Source language for translation mode (e.g., "bn" for Bengali).
-    /// Used only when cfg.translation_mode is true.
+    /// Kept for API compatibility; Groq's `/audio/translations` does not accept `language`.
     pub source_language: Option<String>,
 }
 
@@ -51,8 +54,22 @@ impl GroqProvider {
         self
     }
 
+    /// True when we should call `/audio/translations` (translates any spoken
+    /// language, e.g. Bangla, into English). Only used when English is selected.
+    fn use_translation_endpoint(&self) -> bool {
+        self.cfg.translation_mode && self.language.as_deref() == Some("en")
+    }
+
+    fn effective_model(&self) -> &str {
+        if self.use_translation_endpoint() && self.cfg.model.trim() == "whisper-large-v3-turbo" {
+            GROQ_TRANSLATION_MODEL
+        } else {
+            &self.cfg.model
+        }
+    }
+
     fn endpoint(&self) -> String {
-        if self.cfg.translation_mode {
+        if self.use_translation_endpoint() {
             format!("{}/audio/translations", self.cfg.base_url.trim_end_matches('/'))
         } else {
             format!("{}/audio/transcriptions", self.cfg.base_url.trim_end_matches('/'))
@@ -67,13 +84,10 @@ impl TranscriptionProvider for GroqProvider {
     }
 
     async fn transcribe(&self, wav: &Path, _prompt: &str) -> Result<String, TranscribeError> {
-        let key = self
-            .cfg
-            .api_key
-            .as_deref()
-            .map(str::trim)
-            .filter(|k| !k.is_empty())
-            .ok_or(TranscribeError::Auth)?;
+        let keys = self.cfg.effective_keys();
+        if keys.is_empty() {
+            return Err(TranscribeError::Auth);
+        }
 
         let bytes = std::fs::read(wav)
             .map_err(|e| TranscribeError::Fatal(format!("cannot read audio file: {e}")))?;
@@ -91,47 +105,75 @@ impl TranscriptionProvider for GroqProvider {
             .map(str::trim)
             .filter(|p| !p.is_empty())
             .map(|p| p.chars().take(MAX_WHISPER_PROMPT_CHARS).collect::<String>());
+        let translating = self.use_translation_endpoint();
         let body = build_multipart_body(
             &boundary,
-            &self.cfg.model,
-            self.language.as_deref(),
+            self.effective_model(),
+            if translating { None } else { self.language.as_deref() },
             whisper_prompt.as_deref().unwrap_or(""),
-            self.source_language.as_deref(),
+            None,
             &bytes,
         );
+        let endpoint = self.endpoint();
+        let content_type = format!("multipart/form-data; boundary={boundary}");
 
-        let response = self
-            .client
-            .post(self.endpoint())
-            .timeout(std::time::Duration::from_secs(60))
-            .bearer_auth(key)
-            .header(
-                reqwest::header::CONTENT_TYPE,
-                format!("multipart/form-data; boundary={boundary}"),
-            )
-            .body(body)
-            .send()
-            .await
-            .map_err(|e| {
-                if e.is_timeout() {
-                    TranscribeError::Server
-                } else {
-                    TranscribeError::Fatal(format!("network error: {e}"))
+        let mut last_err = TranscribeError::Auth;
+        for (idx, key) in keys.iter().enumerate() {
+            let response = match self
+                .client
+                .post(&endpoint)
+                .timeout(std::time::Duration::from_secs(60))
+                .bearer_auth(key)
+                .header(reqwest::header::CONTENT_TYPE, &content_type)
+                .body(body.clone())
+                .send()
+                .await
+            {
+                Ok(resp) => resp,
+                Err(e) => {
+                    if e.is_timeout() {
+                        last_err = TranscribeError::Server;
+                        if idx + 1 < keys.len() {
+                            log::warn!(
+                                "Groq key #{} timed out; rotating to next key",
+                                idx + 1
+                            );
+                            continue;
+                        }
+                        return Err(last_err);
+                    }
+                    return Err(TranscribeError::Fatal(format!("network error: {e}")));
                 }
-            })?;
+            };
 
-        let status = response.status().as_u16();
-        let text = response
-            .text()
-            .await
-            .map_err(|e| TranscribeError::Fatal(format!("reading response: {e}")))?;
-        if status != 200 {
-            return Err(crate::provider::classify(status, &text));
+            let status = response.status().as_u16();
+            let text = response
+                .text()
+                .await
+                .map_err(|e| TranscribeError::Fatal(format!("reading response: {e}")))?;
+            if status == 200 {
+                let value: Value = serde_json::from_str(&text)
+                    .map_err(|e| TranscribeError::Fatal(format!("invalid JSON response: {e}")))?;
+                return extract_text(&value);
+            }
+
+            let err = crate::provider::classify(status, &text);
+            let should_rotate = matches!(
+                err,
+                TranscribeError::Auth | TranscribeError::RateLimited | TranscribeError::Server
+            );
+            last_err = err;
+            if should_rotate && idx + 1 < keys.len() {
+                log::warn!(
+                    "Groq key #{} failed (HTTP {status}); rotating to next key",
+                    idx + 1
+                );
+                continue;
+            }
+            return Err(last_err);
         }
 
-        let value: Value = serde_json::from_str(&text)
-            .map_err(|e| TranscribeError::Fatal(format!("invalid JSON response: {e}")))?;
-        extract_text(&value)
+        Err(last_err)
     }
 }
 

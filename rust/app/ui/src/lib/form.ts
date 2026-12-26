@@ -30,8 +30,9 @@ export function settingsToDraft(settings: Settings): FormDraft {
     inputDevice: settings.inputDevice,
     customInstructions: settings.customInstructions,
     groqEnabled: settings.groqEnabled,
-    groqApiKey: settings.groqApiKey,
+    groqApiKeys: settings.groqApiKeys.length > 0 ? [...settings.groqApiKeys] : [''],
     groqModel: settings.groqModel,
+    groqTranslationMode: settings.groqTranslationMode,
     kiloEnabled: settings.kiloEnabled,
     kiloApiKey: settings.kiloApiKey,
     kiloModel: settings.kiloModel,
@@ -48,8 +49,9 @@ export function draftToSettings(draft: FormDraft): Settings {
     inputDevice: draft.inputDevice.trim(),
     customInstructions: draft.customInstructions.trim(),
     groqEnabled: draft.groqEnabled,
-    groqApiKey: draft.groqApiKey.trim(),
+    groqApiKeys: cleanLines(draft.groqApiKeys),
     groqModel: draft.groqModel.trim(),
+    groqTranslationMode: draft.groqTranslationMode,
     kiloEnabled: draft.kiloEnabled,
     kiloApiKey: draft.kiloApiKey.trim(),
     kiloModel: draft.kiloModel.trim(),
@@ -83,7 +85,7 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
     ...saved,
     inputDevice: saved.inputDevice.trim(),
     customInstructions: saved.customInstructions.trim(),
-    groqApiKey: saved.groqApiKey.trim(),
+    groqApiKeys: cleanLines(saved.groqApiKeys),
     groqModel: saved.groqModel.trim(),
     kiloApiKey: saved.kiloApiKey.trim(),
     kiloModel: saved.kiloModel.trim(),
@@ -97,8 +99,9 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
     current.inputDevice !== baseline.inputDevice ||
     current.customInstructions !== baseline.customInstructions ||
     current.groqEnabled !== baseline.groqEnabled ||
-    current.groqApiKey !== baseline.groqApiKey ||
+    !arraysEqual(current.groqApiKeys, baseline.groqApiKeys) ||
     current.groqModel !== baseline.groqModel ||
+    current.groqTranslationMode !== baseline.groqTranslationMode ||
     current.kiloEnabled !== baseline.kiloEnabled ||
     current.kiloApiKey !== baseline.kiloApiKey ||
     current.kiloModel !== baseline.kiloModel ||

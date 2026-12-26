@@ -13,8 +13,9 @@ export interface Settings {
   inputDevice: string;
   customInstructions: string;
   groqEnabled: boolean;
-  groqApiKey: string;
+  groqApiKeys: string[];
   groqModel: string;
+  groqTranslationMode: boolean;
   kiloEnabled: boolean;
   kiloApiKey: string;
   kiloModel: string;
@@ -47,8 +48,9 @@ export interface FormDraft {
   inputDevice: string;
   customInstructions: string;
   groqEnabled: boolean;
-  groqApiKey: string;
+  groqApiKeys: string[];
   groqModel: string;
+  groqTranslationMode: boolean;
   kiloEnabled: boolean;
   kiloApiKey: string;
   kiloModel: string;

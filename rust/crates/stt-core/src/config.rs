@@ -85,20 +85,47 @@ impl Default for KiloConfig {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GroqConfig {
     /// Try Groq Whisper before Kilo/Gemini when enabled.
     pub enabled: bool,
-    /// Groq API key (`gsk_...`).
+    /// Single Groq API key (`gsk_...`), kept for backward compatibility.
     pub api_key: Option<String>,
+    /// Multiple Groq API keys (`gsk_...`), rotated automatically on error.
+    pub api_keys: Vec<String>,
     /// OpenAI-compatible base URL, overridable for testing.
     pub base_url: String,
     /// Whisper model id (e.g. `whisper-large-v3-turbo`, `whisper-large-v3`).
     pub model: String,
-    /// If true, enables translation mode (source → English).
-    /// When enabled, transcribes in the source language (Bengali) and outputs English.
+    /// When enabled (default: true), speaking in another language (e.g. Bangla)
+    /// while English is selected uses Groq's `/audio/translations` endpoint
+    /// (with `whisper-large-v3`) to output English text. When Bengali is
+    /// selected, `/audio/transcriptions` is used with `language = "bn"`.
+    #[serde(default = "default_true")]
     pub translation_mode: bool,
+}
+
+impl GroqConfig {
+    /// Returns all configured, trimmed, deduplicated non-empty API keys
+    /// (`api_key` first if set, then `api_keys`).
+    pub fn effective_keys(&self) -> Vec<String> {
+        let mut keys = Vec::new();
+        if let Some(k) = self.api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
+            keys.push(k.to_string());
+        }
+        for k in &self.api_keys {
+            let trimmed = k.trim();
+            if !trimmed.is_empty() && !keys.iter().any(|existing| existing == trimmed) {
+                keys.push(trimmed.to_string());
+            }
+        }
+        keys
+    }
 }
 
 impl Default for GroqConfig {
@@ -106,9 +133,10 @@ impl Default for GroqConfig {
         GroqConfig {
             enabled: false,
             api_key: None,
+            api_keys: Vec::new(),
             base_url: GROQ_DEFAULT_BASE_URL.to_string(),
             model: GROQ_DEFAULT_MODEL.to_string(),
-            translation_mode: false,
+            translation_mode: true,
         }
     }
 }

@@ -21,6 +21,7 @@ const POPUP_TOP_MARGIN: i32 = 24;
 static POPUP_LIVE: AtomicBool = AtomicBool::new(false);
 
 /// Remembers the last popup position (reused on next open).
+#[derive(Clone)]
 pub struct PopupPositionPersist {
     x: Arc<std::sync::Mutex<Option<i32>>>,
     y: Arc<std::sync::Mutex<Option<i32>>>,
@@ -106,8 +107,12 @@ fn position_popup(app: &AppHandle, window: &WebviewWindow<Wry>) -> tauri::Result
 
 fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry>> {
     // Reuse existing popup position state if available, otherwise create fresh default
-    let popup_pos = app.try_state::<PopupPositionPersist>()
-        .clone()
+    let popup_pos = app
+        .try_state::<PopupPositionPersist>()
+        .map(|state| PopupPositionPersist {
+            x: Arc::clone(&state.x),
+            y: Arc::clone(&state.y),
+        })
         .unwrap_or_else(|| PopupPositionPersist {
             x: Arc::new(std::sync::Mutex::new(None)),
             y: Arc::new(std::sync::Mutex::new(None)),
@@ -137,23 +142,26 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
 
     // Save position on move
     let persisted = popup_pos.clone();
+    let event_window = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
-            if let Err(error) = window.hide() {
+            if let Err(error) = event_window.hide() {
                 log::error!("could not hide popup: {error}");
             }
         }
         if let WindowEvent::Resized(_) = event {
-            enforce_popup_size(&window);
+            enforce_popup_size(&event_window);
         }
         if let WindowEvent::Moved(position) = event {
             // Save the new position
-            if let Err(error) = persisted.x.lock().ok().set(Some(position.x)) {
-                log::error!("failed to save popup x position: {error}");
+            match persisted.x.lock() {
+                Ok(mut x) => *x = Some(position.x),
+                Err(error) => log::error!("failed to save popup x position: {error}"),
             }
-            if let Err(error) = persisted.y.lock().ok().set(Some(position.y)) {
-                log::error!("failed to save popup y position: {error}");
+            match persisted.y.lock() {
+                Ok(mut y) => *y = Some(position.y),
+                Err(error) => log::error!("failed to save popup y position: {error}"),
             }
         } else if let WindowEvent::Destroyed = event {
             // Reset hidden state
@@ -168,10 +176,9 @@ fn popup_window(app: &AppHandle, shown: bool) -> tauri::Result<WebviewWindow<Wry
         let _ = window.set_visible_on_all_workspaces(true);
     }
 
-    // Only insert if it's a fresh state (we created it)
-    if popup_pos.x.lock().is_err() || popup_pos.x.lock().unwrap().is_none() {
-        // This is a fresh state - try to insert it
-        let _ = app.try_state_insert(popup_pos);
+    // Register state once if it hasn't been managed yet.
+    if app.try_state::<PopupPositionPersist>().is_none() {
+        app.manage(popup_pos);
     }
 
     Ok(window)

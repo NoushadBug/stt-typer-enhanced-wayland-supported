@@ -74,30 +74,78 @@ pub fn type_text_with_paste(text: &str, auto_type: bool, force_paste: bool) -> I
     InjectOutcome::Failed(MSG_TYPING_FAILED)
 }
 
-/// Copy to the clipboard, keeping the Wayland selection alive after this
-/// process exits (library-managed; no subprocess carries the text).
+/// Copy text to the system clipboard across Wayland, X11, macOS, and Windows.
+/// Text is always piped via stdin when using a CLI fallback (never as an arg).
 pub fn copy_to_clipboard(text: &str) -> bool {
     #[cfg(target_os = "linux")]
     {
-        // Wayland: serve the selection from a forked helper so it persists.
-        {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            // Wayland: serve the selection from a forked helper so it persists.
             use wl_clipboard_rs::copy::{copy, MimeType, Options, ServeRequests, Source};
             let mut opts = Options::new();
             opts.serve_requests(ServeRequests::Unlimited);
-            if copy(opts, Source::Bytes(text.as_bytes().into()), MimeType::Text).is_ok() {
+            match copy(opts, Source::Bytes(text.as_bytes().into()), MimeType::Text) {
+                Ok(()) => return true,
+                Err(e) => log::warn!("wl-clipboard-rs copy failed: {e}"),
+            }
+            if pipe_to_command("wl-copy", &[], text) {
                 return true;
             }
         }
-        // X11 sessions (or Wayland failure): arboard — the X server itself
-        // owns the selection, so it persists naturally.
     }
+
     match arboard::Clipboard::new() {
-        Ok(mut cb) => cb.set_text(text.to_string()).is_ok(),
-        Err(e) => {
-            log::debug!("clipboard copy failed: {e}");
-            false
+        Ok(mut cb) => match cb.set_text(text.to_string()) {
+            Ok(()) => return true,
+            Err(e) => log::warn!("arboard clipboard copy failed: {e}"),
+        },
+        Err(e) => log::warn!("arboard clipboard init failed: {e}"),
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if pipe_to_command("xclip", &["-selection", "clipboard"], text) {
+            return true;
+        }
+        if pipe_to_command("xsel", &["--clipboard", "--input"], text) {
+            return true;
         }
     }
+
+    #[cfg(target_os = "macos")]
+    {
+        if pipe_to_command("pbcopy", &[], text) {
+            return true;
+        }
+    }
+
+    false
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn pipe_to_command(cmd: &str, args: &[&str], text: &str) -> bool {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = match Command::new(cmd)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(e) => {
+            log::debug!("{cmd} fallback unavailable: {e}");
+            return false;
+        }
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Err(e) = stdin.write_all(text.as_bytes()) {
+            log::warn!("{cmd} stdin write failed: {e}");
+            return false;
+        }
+    }
+    child.wait().map(|s| s.success()).unwrap_or(false)
 }
 
 /// Press Ctrl+V so the pre-copied clipboard content lands in the focused
