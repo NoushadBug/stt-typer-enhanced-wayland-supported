@@ -1,6 +1,6 @@
 [package]
 name = "stt-typer-tray"
-version = "0.2.2"
+version = "0.2.3"
 description = "STT Typer Pro system tray and settings window"
 authors = ["Noushad Bhuiyan"]
 license = "MIT"

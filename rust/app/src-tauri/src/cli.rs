@@ -1,17 +1,19 @@
 //! Running the `stt-typer` CLI. The tray owns no dictation logic of its
 //! own: every action is the same command the hotkey runs, started detached.
 
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// The only program the tray ever starts. It is looked up on PATH, exactly
-/// as when the command is typed in a terminal.
+/// The CLI binary name on the current platform.
+#[cfg(target_os = "windows")]
+pub const PROGRAM: &str = "stt-typer.exe";
+#[cfg(not(target_os = "windows"))]
 pub const PROGRAM: &str = "stt-typer";
 
-pub const NOT_FOUND: &str = "The stt-typer command-line tool is not on the tray's PATH. \
-                            Install it to ~/.local/bin or /usr/local/bin.";
+pub const NOT_FOUND: &str = "The stt-typer command-line tool could not be found next to the app or on PATH.";
 
 /// The CLI commands the tray can run — a closed set. Each is spelled out
-/// literally in [`command`]; nothing from outside this module can become a
+/// literally in [`build`]; nothing from outside this module can become a
 /// command-line argument.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CliCommand {
@@ -36,10 +38,34 @@ impl CliCommand {
     }
 }
 
+/// Resolve the `stt-typer` executable path:
+/// 1. Check next to the running tray binary (bundled sidecar on Windows/macOS/Linux).
+/// 2. Fall back to searching `PATH`.
+pub fn resolved_path() -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sibling = dir.join(PROGRAM);
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+        }
+    }
+    find_in_path(std::env::var_os("PATH"))
+}
+
+fn find_in_path(path_var: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    path_var.and_then(|path| {
+        std::env::split_paths(&path)
+            .map(|dir| dir.join(PROGRAM))
+            .find(|candidate| candidate.is_file())
+    })
+}
+
 /// `stt-typer <subcommand>` with quiet standard streams. No shell is
-/// involved: the fixed program name and one fixed subcommand.
+/// involved: the resolved executable path and one fixed subcommand.
 fn build(command: CliCommand) -> Command {
-    let mut process = Command::new("stt-typer");
+    let exe = resolved_path().unwrap_or_else(|| PathBuf::from(PROGRAM));
+    let mut process = Command::new(exe);
     match command {
         CliCommand::Toggle => {
             process.arg("toggle");
@@ -61,15 +87,14 @@ fn build(command: CliCommand) -> Command {
     process
 }
 
-/// Whether `stt-typer` is on PATH, i.e. whether actions can work.
+/// Whether `stt-typer` is available (bundled beside the app or on PATH).
 pub fn is_available() -> bool {
-    resolved_dir().is_some()
+    resolved_path().is_some()
 }
 
-/// The directory PATH will start the CLI from.
-pub fn resolved_dir() -> Option<std::path::PathBuf> {
-    std::env::var_os("PATH")
-        .and_then(|path| std::env::split_paths(&path).find(|dir| dir.join(PROGRAM).is_file()))
+/// The directory containing the resolved `stt-typer` binary.
+pub fn resolved_dir() -> Option<PathBuf> {
+    resolved_path().and_then(|path| path.parent().map(PathBuf::from))
 }
 
 /// Start a CLI command detached; returns once it is running. The child is
@@ -109,22 +134,21 @@ mod tests {
                 "{name:?}"
             );
         }
+        #[cfg(target_os = "windows")]
+        assert_eq!(PROGRAM, "stt-typer.exe");
+        #[cfg(not(target_os = "windows"))]
         assert_eq!(PROGRAM, "stt-typer");
     }
 
     #[test]
     fn availability_follows_path() {
-        // The only test that reads PATH: point it at a private directory.
         let dir = tempfile::tempdir().expect("scratch dir");
-        let original = std::env::var_os("PATH");
-        std::env::set_var("PATH", dir.path());
-        assert!(!is_available());
+        assert!(find_in_path(Some(dir.path().as_os_str().to_os_string())).is_none());
         let stub = dir.path().join(PROGRAM);
         std::fs::write(&stub, "#!/bin/sh\nexit 0\n").expect("stub");
-        assert!(is_available());
-        match original {
-            Some(path) => std::env::set_var("PATH", path),
-            None => std::env::remove_var("PATH"),
-        }
+        assert_eq!(
+            find_in_path(Some(dir.path().as_os_str().to_os_string())),
+            Some(stub)
+        );
     }
 }

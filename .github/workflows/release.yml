@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v0.1.0)'
         required: true
-        default: 'v0.2.2'
+        default: 'v0.2.3'
 
 permissions:
   contents: write
@@ -24,18 +24,22 @@ jobs:
             args: ''
             cli_asset: stt-typer-pro-linux-x86_64
             cli_bin: rust/target/release/stt-typer
+            sidecar_bin: rust/app/src-tauri/binaries/stt-typer-x86_64-unknown-linux-gnu
           - platform: windows-latest
             args: ''
             cli_asset: stt-typer-pro-windows-x86_64.exe
             cli_bin: rust/target/release/stt-typer.exe
+            sidecar_bin: rust/app/src-tauri/binaries/stt-typer-x86_64-pc-windows-msvc.exe
           - platform: macos-latest
             args: '--target aarch64-apple-darwin'
             cli_asset: stt-typer-pro-macos-arm64
             cli_bin: rust/target/aarch64-apple-darwin/release/stt-typer
+            sidecar_bin: rust/app/src-tauri/binaries/stt-typer-aarch64-apple-darwin
           - platform: macos-latest
             args: '--target x86_64-apple-darwin'
             cli_asset: stt-typer-pro-macos-x86_64
             cli_bin: rust/target/x86_64-apple-darwin/release/stt-typer
+            sidecar_bin: rust/app/src-tauri/binaries/stt-typer-x86_64-apple-darwin
 
     runs-on: ${{ matrix.platform }}
 
@@ -77,10 +81,13 @@ jobs:
       - name: Install UI dependencies
         run: npm --prefix rust/app/ui ci
 
-      - name: Build CLI binary
+      - name: Build CLI binary and stage sidecar
+        shell: bash
         run: |
           cargo build --release --manifest-path rust/Cargo.toml ${{ matrix.args }}
           cp "${{ matrix.cli_bin }}" "${{ matrix.cli_asset }}"
+          mkdir -p rust/app/src-tauri/binaries
+          cp "${{ matrix.cli_bin }}" "${{ matrix.sidecar_bin }}"
 
       - name: Build and publish Tauri app installers
         uses: tauri-apps/tauri-action@v0

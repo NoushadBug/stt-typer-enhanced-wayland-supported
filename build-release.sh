@@ -10,6 +10,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "==> Building CLI release (stt-typer)..."
 (cd "$ROOT_DIR/rust" && cargo build --release)
 
+echo "==> Staging CLI sidecar for Tauri build..."
+mkdir -p "$ROOT_DIR/rust/app/src-tauri/binaries"
+cp "$ROOT_DIR/rust/target/release/stt-typer" \
+  "$ROOT_DIR/rust/app/src-tauri/binaries/stt-typer-x86_64-unknown-linux-gnu"
+
 echo "==> Building UI (Svelte)..."
 (cd "$ROOT_DIR/rust/app/ui" && npm run build)
 
