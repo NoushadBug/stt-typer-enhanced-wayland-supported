@@ -7,7 +7,7 @@
     validateDraft,
   } from './lib/form';
   import { api, reportFrontendError, runSelfTest } from './lib/tauri';
-  import type { FormDraft, ProviderTab, Settings, Status } from './lib/types';
+  import type { FormDraft, HotkeyStatus, ProviderTab, Settings, Status } from './lib/types';
   import Header from './lib/components/Header.svelte';
   import ProviderCard from './lib/components/ProviderCard.svelte';
   import InstructionsCard from './lib/components/InstructionsCard.svelte';
@@ -29,6 +29,7 @@
   let saved = $state<Settings | null>(null);
   let draft = $state<FormDraft | null>(null);
   let status = $state<Status>(DEFAULT_STATUS);
+  let hotkeyStatus = $state<HotkeyStatus | null>(null);
   let inputDevices = $state<string[]>([]);
   let activeProvider = $state<ProviderTab>('gemini');
   let configPath = $state('');
@@ -72,9 +73,13 @@
     saveError = false;
     try {
       await api.saveSettings(draftToSettings(draft));
-      const fresh = await api.getSettings();
+      const [fresh, freshHotkeyStatus] = await Promise.all([
+        api.getSettings(),
+        api.getHotkeyStatus().catch(() => null),
+      ]);
       saved = fresh;
       draft = settingsToDraft(fresh);
+      hotkeyStatus = freshHotkeyStatus;
       saveMessage = 'Saved';
       setTimeout(() => {
         if (saveMessage === 'Saved') saveMessage = '';
@@ -108,11 +113,12 @@
 
     (async () => {
       try {
-        const [info, loadedSettings, initialStatus, devices] = await Promise.all([
+        const [info, loadedSettings, initialStatus, devices, initialHotkeyStatus] = await Promise.all([
           api.getAppInfo(),
           api.getSettings(),
           api.getStatus(),
           api.listInputDevices().catch(() => []),
+          api.getHotkeyStatus().catch(() => null),
         ]);
 
         configPath = info.configPath;
@@ -122,6 +128,7 @@
         draft = settingsToDraft(loadedSettings);
         status = initialStatus;
         inputDevices = devices;
+        hotkeyStatus = initialHotkeyStatus;
         activeProvider = loadedSettings.groqEnabled
           ? 'groq'
           : loadedSettings.kiloEnabled
@@ -192,7 +199,7 @@
 
           <div class="col">
             <GeneralCard {draft} {inputDevices} onChange={updateDraft} />
-            <HotkeyCard value={draft.hotkey} onchange={updateHotkey} />
+            <HotkeyCard value={draft.hotkey} status={hotkeyStatus} onchange={updateHotkey} />
           </div>
         </div>
       {:else}

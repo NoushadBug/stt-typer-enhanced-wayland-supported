@@ -25,6 +25,12 @@ pub fn get_hotkey(_app: AppHandle) -> Result<String, String> {
     Ok(config.hotkey)
 }
 
+/// Get live platform global-hotkey status for the Settings UI.
+#[tauri::command]
+pub fn get_hotkey_status(app: AppHandle) -> hotkey::HotkeyStatus {
+    hotkey::status(&app)
+}
+
 /// Set a new global hotkey to toggle recording.
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {

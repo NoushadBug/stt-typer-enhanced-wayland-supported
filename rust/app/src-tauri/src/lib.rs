@@ -88,6 +88,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::get_hotkey,
+            commands::get_hotkey_status,
             commands::set_hotkey,
             commands::get_app_info,
             commands::get_status,

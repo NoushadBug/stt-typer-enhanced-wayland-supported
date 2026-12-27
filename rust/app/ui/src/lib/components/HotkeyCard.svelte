@@ -1,15 +1,22 @@
 <script lang="ts">
+  import type { HotkeyStatus } from '../types';
+
   interface Props {
     value: string;
+    status: HotkeyStatus | null;
     onchange: (hotkey: string) => void;
   }
 
-  let { value, onchange }: Props = $props();
+  let { value, status, onchange }: Props = $props();
 
   let copied = $state(false);
   let recording = $state(false);
   let recorderHint = $state('');
   const COMMAND = 'stt-typer toggle';
+
+  const platformBadge = $derived(status?.platform ?? 'Cross-Platform');
+  const defaultHotkey = $derived(status?.defaultHotkey ?? 'Control+Shift+Space');
+  const isActive = $derived(Boolean(status?.active));
 
   const MODIFIER_CODES = new Set([
     'ControlLeft',
@@ -81,6 +88,11 @@
     stopRecording();
   }
 
+  function useDefault() {
+    onchange(defaultHotkey);
+    stopRecording();
+  }
+
   function clearHotkey() {
     onchange('');
     stopRecording();
@@ -104,17 +116,26 @@
 <section class="card">
   <div class="card-header">
     <h2 class="card-title">Global Hotkey</h2>
-    <span class="badge-teal">Cross-Platform</span>
+    <span class="badge-teal">{platformBadge}</span>
   </div>
 
   <div class="field-group">
-    <label class="field-label" for="global-hotkey-input">In-App Global Shortcut</label>
+    <div class="label-row">
+      <label class="field-label" for="global-hotkey-input">Keyboard Listener Shortcut</label>
+      {#if status}
+        <span class="status-pill {isActive ? 'status-active' : 'status-idle'}">
+          <span class="dot"></span>
+          {isActive ? 'Active' : 'Inactive'}
+        </span>
+      {/if}
+    </div>
+
     <div class="shortcut-input-row">
       <input
         id="global-hotkey-input"
         type="text"
         class="mono"
-        placeholder="e.g. Control+Shift+Space"
+        placeholder="e.g. {defaultHotkey}"
         value={value}
         oninput={(e) => onchange((e.currentTarget as HTMLInputElement).value)}
         aria-label="Global keyboard shortcut"
@@ -126,17 +147,28 @@
       >
         {recording ? 'Listening…' : 'Record'}
       </button>
+    </div>
+
+    <div class="quick-actions">
+      <button type="button" class="link-btn" onclick={useDefault}>
+        Use default ({defaultHotkey})
+      </button>
       {#if value}
-        <button type="button" class="btn btn-ghost" onclick={clearHotkey}>
-          Clear
+        <button type="button" class="link-btn link-danger" onclick={clearHotkey}>
+          Disable shortcut
         </button>
       {/if}
     </div>
+
     {#if recorderHint}
       <p class="help-text hint-active">{recorderHint}</p>
+    {:else if status?.message}
+      <p class="help-text {isActive ? 'hint-active' : ''}">
+        {status.message}
+      </p>
     {:else}
       <p class="help-text">
-        Press once to start recording, press again to stop. Click <strong>Save</strong> to apply. Works on Windows, macOS, and Linux (X11).
+        Press once to start recording, press again to stop. Click <strong>Save</strong> to automatically register it on your OS.
       </p>
     {/if}
   </div>
@@ -144,7 +176,7 @@
   <div class="divider"></div>
 
   <div>
-    <span class="field-label">CLI Command (Wayland / Custom Desktop Shortcut)</span>
+    <span class="field-label">CLI Command (Manual / Other Compositors)</span>
     <div class="shortcut-box">
       <div class="shortcut-left">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -163,7 +195,7 @@
       </button>
     </div>
     <p class="help-text">
-      On Linux Wayland, bind <code>{COMMAND}</code> in Settings → Keyboard → Custom Shortcuts.
+      On GNOME Wayland, Windows, macOS, and X11 the shortcut above is registered automatically. Use this command if you bind manually (e.g. KDE, Hyprland, Sway, AutoHotkey).
     </p>
   </div>
 </section>
@@ -172,7 +204,42 @@
   .field-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
+  }
+
+  .label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.02em;
+  }
+
+  .status-active {
+    background: rgba(52, 211, 153, 0.14);
+    color: var(--teal);
+  }
+
+  .status-idle {
+    background: rgba(107, 114, 128, 0.18);
+    color: var(--text-muted);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
   }
 
   .shortcut-input-row {
@@ -184,6 +251,33 @@
   .shortcut-input-row input {
     flex: 1;
     min-width: 0;
+  }
+
+  .quick-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .link-btn {
+    padding: 0;
+    font-size: 12px;
+    color: var(--accent-hover);
+    border: none;
+    background: transparent;
+  }
+
+  .link-btn:hover {
+    text-decoration: underline;
+  }
+
+  .link-danger {
+    color: var(--text-muted);
+  }
+
+  .link-danger:hover {
+    color: #fca5a5;
   }
 
   .btn-active {

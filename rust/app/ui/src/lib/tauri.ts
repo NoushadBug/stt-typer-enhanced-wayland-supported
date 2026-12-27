@@ -1,4 +1,4 @@
-import type { AppInfo, Language, Page, Settings, Status } from './types';
+import type { AppInfo, HotkeyStatus, Language, Page, Settings, Status } from './types';
 
 interface TauriCore {
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
@@ -56,6 +56,7 @@ export const api = {
   saveSettings: (settings: Settings) =>
     tauriCore().invoke<void>('save_settings', { settings }),
   getHotkey: () => tauriCore().invoke<string>('get_hotkey'),
+  getHotkeyStatus: () => tauriCore().invoke<HotkeyStatus>('get_hotkey_status'),
   setHotkey: (hotkey: string) =>
     tauriCore().invoke<void>('set_hotkey', { hotkey }),
   getAppInfo: () => tauriCore().invoke<AppInfo>('get_app_info'),

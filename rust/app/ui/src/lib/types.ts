@@ -25,6 +25,15 @@ export interface Settings {
   hotkey: string;
 }
 
+export interface HotkeyStatus {
+  backend: string;
+  active: boolean;
+  hotkey: string;
+  defaultHotkey: string;
+  platform: string;
+  message: string;
+}
+
 export interface AppInfo {
   version: string;
   configPath: string;

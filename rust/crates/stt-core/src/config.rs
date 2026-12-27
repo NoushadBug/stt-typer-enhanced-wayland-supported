@@ -181,6 +181,18 @@ pub struct Config {
     pub gemini: GeminiConfig,
 }
 
+/// Platform-appropriate default global hotkey to toggle recording.
+pub fn default_hotkey() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "Super+Shift+Space"
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "Control+Shift+Space"
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -188,7 +200,7 @@ impl Default for Config {
             auto_type: true,
             input_device: None,
             custom_instructions: String::new(),
-            hotkey: String::new(),
+            hotkey: default_hotkey().to_string(),
             groq: GroqConfig::default(),
             kilo: KiloConfig::default(),
             gemini: GeminiConfig::default(),
