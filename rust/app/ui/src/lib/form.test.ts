@@ -26,6 +26,7 @@ function sampleSettings(): Settings {
     geminiKeys: ['key-1', 'key-2'],
     geminiModels: ['gemini-3.8-flash', 'gemini-3.5-flash'],
     startAtLogin: true,
+    hotkey: '',
   };
 }
 
@@ -119,5 +120,9 @@ describe('isDraftDirty', () => {
     const draft = settingsToDraft(saved);
     draft.language = 'bn';
     assert.equal(isDraftDirty(draft, saved), true);
+
+    const hotkeyDraft = settingsToDraft(saved);
+    hotkeyDraft.hotkey = 'Control+Shift+Space';
+    assert.equal(isDraftDirty(hotkeyDraft, saved), true);
   });
 });

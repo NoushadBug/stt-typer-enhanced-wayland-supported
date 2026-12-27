@@ -81,6 +81,7 @@ impl Settings {
             kilo_api_key: self.kilo_api_key.trim().to_string(),
             gemini_keys: clean_lines(&self.gemini_keys),
             gemini_models,
+            hotkey: self.hotkey.trim().to_string(),
             ..self
         })
     }
@@ -146,6 +147,7 @@ mod tests {
             gemini_keys: vec![token(1)],
             gemini_models: vec!["model-a".into()],
             start_at_login: false,
+            hotkey: String::new(),
         }
     }
 
@@ -232,6 +234,7 @@ mod tests {
     fn settings_and_config_round_trip() {
         let cfg = Config {
             custom_instructions: "Formal tone only".into(),
+            hotkey: "Control+Shift+Space".into(),
             kilo: stt_core::config::KiloConfig {
                 api_key: Some(token(5)),
                 ..stt_core::config::KiloConfig::default()
@@ -240,9 +243,11 @@ mod tests {
         };
         let settings = Settings::from_config(&cfg, true);
         assert!(settings.start_at_login);
+        assert_eq!(settings.hotkey, "Control+Shift+Space");
         let mut back = Config::default();
         settings.apply(&mut back);
         assert_eq!(back.custom_instructions, "Formal tone only");
+        assert_eq!(back.hotkey, "Control+Shift+Space");
         assert_eq!(back.kilo.api_key, cfg.kilo.api_key);
     }
 }

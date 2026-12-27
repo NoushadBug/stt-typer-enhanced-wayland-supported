@@ -55,6 +55,9 @@ export const api = {
   getSettings: () => tauriCore().invoke<Settings>('get_settings'),
   saveSettings: (settings: Settings) =>
     tauriCore().invoke<void>('save_settings', { settings }),
+  getHotkey: () => tauriCore().invoke<string>('get_hotkey'),
+  setHotkey: (hotkey: string) =>
+    tauriCore().invoke<void>('set_hotkey', { hotkey }),
   getAppInfo: () => tauriCore().invoke<AppInfo>('get_app_info'),
   getStatus: () => tauriCore().invoke<Status>('get_status'),
   toggleRecording: () => tauriCore().invoke<void>('toggle_recording'),

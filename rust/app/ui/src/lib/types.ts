@@ -22,6 +22,7 @@ export interface Settings {
   geminiKeys: string[];
   geminiModels: string[];
   startAtLogin: boolean;
+  hotkey: string;
 }
 
 export interface AppInfo {
@@ -57,4 +58,5 @@ export interface FormDraft {
   geminiKeys: string[];
   geminiModelsText: string;
   startAtLogin: boolean;
+  hotkey: string;
 }

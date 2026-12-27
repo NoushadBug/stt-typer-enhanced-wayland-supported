@@ -1,6 +1,90 @@
 <script lang="ts">
+  interface Props {
+    value: string;
+    onchange: (hotkey: string) => void;
+  }
+
+  let { value, onchange }: Props = $props();
+
   let copied = $state(false);
+  let recording = $state(false);
+  let recorderHint = $state('');
   const COMMAND = 'stt-typer toggle';
+
+  const MODIFIER_CODES = new Set([
+    'ControlLeft',
+    'ControlRight',
+    'AltLeft',
+    'AltRight',
+    'ShiftLeft',
+    'ShiftRight',
+    'MetaLeft',
+    'MetaRight',
+  ]);
+
+  function normalizeKeyCode(code: string): string | null {
+    if (MODIFIER_CODES.has(code)) return null;
+    if (code.startsWith('Key') && code.length === 4) {
+      return code.slice(3).toUpperCase();
+    }
+    if (code.startsWith('Digit') && code.length === 6) {
+      return code.slice(5);
+    }
+    return code;
+  }
+
+  function formatShortcutEvent(event: KeyboardEvent): string | null {
+    const key = normalizeKeyCode(event.code);
+    if (!key) return null;
+
+    const parts: string[] = [];
+    if (event.ctrlKey) parts.push('Control');
+    if (event.altKey) parts.push('Alt');
+    if (event.shiftKey) parts.push('Shift');
+    if (event.metaKey) parts.push('Super');
+
+    // Allow standalone function keys (F1..F24) without modifiers; otherwise require at least one modifier.
+    const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
+    if (parts.length === 0 && !isFunctionKey) {
+      recorderHint = 'Include at least one modifier (Ctrl, Alt, Shift, or Super) or use an F-key.';
+      return null;
+    }
+
+    parts.push(key);
+    return parts.join('+');
+  }
+
+  function startRecording() {
+    recording = true;
+    recorderHint = 'Press your key combination now… (Esc to cancel)';
+  }
+
+  function stopRecording() {
+    recording = false;
+    recorderHint = '';
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (!recording) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.code === 'Escape' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+      stopRecording();
+      return;
+    }
+
+    const combo = formatShortcutEvent(event);
+    if (!combo) return;
+
+    onchange(combo);
+    stopRecording();
+  }
+
+  function clearHotkey() {
+    onchange('');
+    stopRecording();
+  }
 
   async function copyCommand() {
     try {
@@ -15,14 +99,52 @@
   }
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <section class="card">
   <div class="card-header">
     <h2 class="card-title">Global Hotkey</h2>
-    <span class="badge-teal">Wayland + X11</span>
+    <span class="badge-teal">Cross-Platform</span>
   </div>
 
+  <div class="field-group">
+    <label class="field-label" for="global-hotkey-input">In-App Global Shortcut</label>
+    <div class="shortcut-input-row">
+      <input
+        id="global-hotkey-input"
+        type="text"
+        class="mono"
+        placeholder="e.g. Control+Shift+Space"
+        value={value}
+        oninput={(e) => onchange((e.currentTarget as HTMLInputElement).value)}
+        aria-label="Global keyboard shortcut"
+      />
+      <button
+        type="button"
+        class="btn {recording ? 'btn-active' : 'btn-ghost'}"
+        onclick={() => (recording ? stopRecording() : startRecording())}
+      >
+        {recording ? 'Listening…' : 'Record'}
+      </button>
+      {#if value}
+        <button type="button" class="btn btn-ghost" onclick={clearHotkey}>
+          Clear
+        </button>
+      {/if}
+    </div>
+    {#if recorderHint}
+      <p class="help-text hint-active">{recorderHint}</p>
+    {:else}
+      <p class="help-text">
+        Press once to start recording, press again to stop. Click <strong>Save</strong> to apply. Works on Windows, macOS, and Linux (X11).
+      </p>
+    {/if}
+  </div>
+
+  <div class="divider"></div>
+
   <div>
-    <span class="field-label">Toggle Recording Shortcut</span>
+    <span class="field-label">CLI Command (Wayland / Custom Desktop Shortcut)</span>
     <div class="shortcut-box">
       <div class="shortcut-left">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -41,12 +163,45 @@
       </button>
     </div>
     <p class="help-text">
-      Bind in Settings → Keyboard → Custom Shortcuts on Wayland
+      On Linux Wayland, bind <code>{COMMAND}</code> in Settings → Keyboard → Custom Shortcuts.
     </p>
   </div>
 </section>
 
 <style>
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .shortcut-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .shortcut-input-row input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .btn-active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--text-primary);
+  }
+
+  .hint-active {
+    color: var(--teal);
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 2px 0;
+  }
+
   .shortcut-box {
     display: flex;
     align-items: center;

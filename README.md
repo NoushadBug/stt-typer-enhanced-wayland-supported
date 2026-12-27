@@ -37,27 +37,27 @@ Go to the **[Releases page](https://github.com/NoushadBug/stt-typer-pro/releases
 ### Linux
 
 #### Ubuntu / Debian / Zorin / Linux Mint (`.deb`)
-1. Download **`STT.Typer.Pro_0.2.0_amd64.deb`**.
+1. Download **`STT.Typer.Pro_0.2.1_amd64.deb`**.
 2. Install it:
    ```bash
-   sudo apt install ./STT.Typer.Pro_0.2.0_amd64.deb
+   sudo apt install ./STT.Typer.Pro_0.2.1_amd64.deb
    ```
 3. Launch **STT Typer Pro** from your applications menu.
 
 #### Fedora / RHEL / openSUSE (`.rpm`)
-1. Download **`STT.Typer.Pro-0.2.0-1.x86_64.rpm`**.
+1. Download **`STT.Typer.Pro-0.2.1-1.x86_64.rpm`**.
 2. Install it:
    ```bash
-   sudo dnf install ./STT.Typer.Pro-0.2.0-1.x86_64.rpm
+   sudo dnf install ./STT.Typer.Pro-0.2.1-1.x86_64.rpm
    ```
 3. Launch **STT Typer Pro** from your applications menu.
 
 #### Arch Linux / Manjaro / Any Linux (`.AppImage`)
-1. Download **`STT.Typer.Pro_0.2.0_amd64.AppImage`**.
+1. Download **`STT.Typer.Pro_0.2.1_amd64.AppImage`**.
 2. Make it executable and run it:
    ```bash
-   chmod +x STT.Typer.Pro_0.2.0_amd64.AppImage
-   ./STT.Typer.Pro_0.2.0_amd64.AppImage
+   chmod +x STT.Typer.Pro_0.2.1_amd64.AppImage
+   ./STT.Typer.Pro_0.2.1_amd64.AppImage
    ```
 
 #### Linux CLI (for global hotkey)
@@ -71,8 +71,8 @@ install -Dm755 stt-typer-pro-linux-x86_64 ~/.local/bin/stt-typer
 ### Windows (10 / 11)
 
 1. Download either:
-   - **`STT.Typer.Pro_0.2.0_x64-setup.exe`** (recommended NSIS installer), or
-   - **`STT.Typer.Pro_0.2.0_x64_en-US.msi`** (MSI installer).
+   - **`STT.Typer.Pro_0.2.1_x64-setup.exe`** (recommended NSIS installer), or
+   - **`STT.Typer.Pro_0.2.1_x64_en-US.msi`** (MSI installer).
 2. Double-click the downloaded file and follow the installer steps.
    - *If Windows SmartScreen appears*: click **More info** → **Run anyway** (the installer is unsigned).
 3. Launch **STT Typer Pro** from the Start Menu (it appears in the system tray).
@@ -83,8 +83,8 @@ install -Dm755 stt-typer-pro-linux-x86_64 ~/.local/bin/stt-typer
 ### macOS (Apple Silicon & Intel)
 
 1. Download the right `.dmg` for your Mac:
-   - **Apple Silicon (M1 / M2 / M3 / M4)**: **`STT.Typer.Pro_0.2.0_aarch64.dmg`**
-   - **Intel Mac**: **`STT.Typer.Pro_0.2.0_x64.dmg`**
+   - **Apple Silicon (M1 / M2 / M3 / M4)**: **`STT.Typer.Pro_0.2.1_aarch64.dmg`**
+   - **Intel Mac**: **`STT.Typer.Pro_0.2.1_x64.dmg`**
 2. Open the `.dmg` file and drag **STT Typer Pro** into your **Applications** folder.
 3. Launch **STT Typer Pro** from Applications.
    - *If macOS says the app cannot be verified*: right-click the app in Applications → **Open** → **Open** (or run `xattr -cr "/Applications/STT Typer Pro.app"`).
@@ -109,10 +109,10 @@ install -Dm755 stt-typer-pro-linux-x86_64 ~/.local/bin/stt-typer
    - For Groq, **Enable Translation Mode** is on by default so spoken Bangla converts to English when **English** is selected.
 4. Click **Save Settings**.
 5. (Optional) Set a custom global keyboard shortcut:
-   - In the **Settings** window, find the **"Global Hotkey"** field.
-   - Enter your desired hotkey format (e.g., `Control+Shift+Space`, `CmdOrCtrl+Option+Space`, `Alt+Ctrl+K`).
-   - Press the hotkey in your OS to test it — it will start/stop recording immediately.
-   - The hotkey is saved automatically and works across all platforms.
+   - In the **Settings** window, find the **Global Hotkey** card.
+   - Click **Record** and press your shortcut (or type it directly, e.g. `Control+Shift+Space`, `Alt+R`, `F9`).
+   - Click **Save** to apply — press it once to start recording, press it again to stop. Works on Windows, macOS, and Linux (X11).
+   - On Linux Wayland, bind the `stt-typer toggle` CLI command in **Settings → Keyboard → Custom Shortcuts**.
 
 <p align="center">
   <img src="docs/images/settings-window.jpg" alt="stt-typer settings window" width="760" />

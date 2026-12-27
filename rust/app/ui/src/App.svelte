@@ -53,6 +53,11 @@
     updateDraft({ ...draft, customInstructions });
   }
 
+  function updateHotkey(hotkey: string) {
+    if (!draft) return;
+    updateDraft({ ...draft, hotkey });
+  }
+
   async function saveSettings() {
     if (!draft || saving) return;
     const validationError = validateDraft(draft, maxInstructionsChars);
@@ -187,7 +192,7 @@
 
           <div class="col">
             <GeneralCard {draft} {inputDevices} onChange={updateDraft} />
-            <HotkeyCard />
+            <HotkeyCard value={draft.hotkey} onchange={updateHotkey} />
           </div>
         </div>
       {:else}

@@ -28,23 +28,22 @@ pub fn get_hotkey(_app: AppHandle) -> Result<String, String> {
 /// Set a new global hotkey to toggle recording.
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
-    // Update config
+    let trimmed = hotkey.trim().to_string();
+    hotkey::apply(&app, &trimmed)?;
+
     let mut config = actions::load_config()?;
-    config.hotkey = hotkey.clone();
+    config.hotkey = trimmed.clone();
     actions::save_config(&config)?;
 
-    // Register/unregister hotkey
-    let manager = hotkey::HotkeyManager::new(app.clone());
-    manager.register(&hotkey)?;
-
-    log::info!("Hotkey updated to: {}", hotkey);
+    log::info!("Hotkey updated to: {trimmed}");
     Ok(())
 }
 
-/// Validate and save the form, then apply the login setting.
+/// Validate and save the form, then apply the login setting and global hotkey.
 #[tauri::command]
 pub fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     let settings = settings.normalised()?;
+    hotkey::apply(&app, &settings.hotkey)?;
     let mut config = actions::load_config()?;
     settings.apply(&mut config);
     actions::save_config(&config)?;

@@ -39,6 +39,7 @@ export function settingsToDraft(settings: Settings): FormDraft {
     geminiKeys: settings.geminiKeys.length > 0 ? [...settings.geminiKeys] : [''],
     geminiModelsText: settings.geminiModels.join('\n'),
     startAtLogin: settings.startAtLogin,
+    hotkey: settings.hotkey ?? '',
   };
 }
 
@@ -58,6 +59,7 @@ export function draftToSettings(draft: FormDraft): Settings {
     geminiKeys: cleanLines(draft.geminiKeys),
     geminiModels: cleanLines(draft.geminiModelsText.split('\n')),
     startAtLogin: draft.startAtLogin,
+    hotkey: (draft.hotkey ?? '').trim(),
   };
 }
 
@@ -91,6 +93,7 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
     kiloModel: saved.kiloModel.trim(),
     geminiKeys: cleanLines(saved.geminiKeys),
     geminiModels: cleanLines(saved.geminiModels),
+    hotkey: (saved.hotkey ?? '').trim(),
   };
 
   return (
@@ -106,6 +109,7 @@ export function isDraftDirty(draft: FormDraft, saved: Settings | null): boolean 
     current.kiloApiKey !== baseline.kiloApiKey ||
     current.kiloModel !== baseline.kiloModel ||
     current.startAtLogin !== baseline.startAtLogin ||
+    current.hotkey !== baseline.hotkey ||
     !arraysEqual(current.geminiKeys, baseline.geminiKeys) ||
     !arraysEqual(current.geminiModels, baseline.geminiModels)
   );

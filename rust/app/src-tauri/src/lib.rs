@@ -19,7 +19,7 @@ mod ui;
 
 use std::thread;
 
-use tauri::{Manager, Listener};
+use tauri::Manager;
 
 use crate::tray::Shown;
 
@@ -64,13 +64,13 @@ pub fn run() {
         ))
         .manage(Shown::default())
         .setup(move |app| {
-            // Register global hotkey for toggle
-            let hotkey_manager = hotkey::register_toggle_hotkey(app.handle().clone());
-            app.manage(hotkey_manager);
-
             let handle = app.handle().clone();
             let tray = tray::build(&handle)?;
             app.manage(tray);
+
+            // Initialise the cross-platform in-app global hotkey (safe no-op if
+            // the OS/session has no global-hotkey backend, e.g. pure Wayland).
+            hotkey::init(&handle);
 
             thread::Builder::new()
                 .name("tray-watch".into())
@@ -106,31 +106,6 @@ pub fn run() {
             commands::selftest_report,
             commands::selftest_level,
         ])
-        .setup(move |app| {
-            let handle = app.handle().clone();
-            let tray = tray::build(&handle)?;
-            app.manage(tray);
-
-            thread::Builder::new()
-                .name("tray-watch".into())
-                .spawn(move || tray::watch(handle))?;
-
-            // Listen for hotkey presses
-            app.listen("hotkey-pressed", |_event| {
-                log::info!("Hotkey pressed - toggling recording");
-                if let Err(e) = actions::toggle_recording() {
-                    log::error!("Failed to toggle recording from hotkey: {}", e);
-                }
-            });
-
-            if selftest {
-                ui::open_hidden(app.handle())?;
-                selftest::start(app.handle().clone());
-            } else if open_settings {
-                ui::open(app.handle())?;
-            }
-            Ok(())
-        })
         .build(tauri::generate_context!())
         .expect("error while building the stt-typer tray")
         .run(|_app, _event| {});
