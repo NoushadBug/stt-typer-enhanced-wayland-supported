@@ -52,6 +52,10 @@ export interface Status {
   cliFound: boolean;
 }
 
+export interface TranscriptionResult {
+  text: string;
+}
+
 export interface FormDraft {
   language: Language;
   autoType: boolean;

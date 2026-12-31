@@ -68,6 +68,22 @@ pub struct AppInfo {
     pub max_instructions_chars: usize,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionResult {
+    pub text: String,
+}
+
+#[tauri::command]
+pub fn show_transcription_result(app: AppHandle, result: TranscriptionResult) -> Result<(), String> {
+    use crate::ui;
+
+    // Open the popup window and pass the result
+    let _ = ui::open_popup(&app);
+    app.emit("transcription-result", result).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn get_app_info() -> AppInfo {
     AppInfo {

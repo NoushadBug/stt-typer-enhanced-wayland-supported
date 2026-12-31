@@ -82,6 +82,11 @@ export const api = {
   /** The recording session's loudness, 0..1, while it records. */
   onLevelChanged: (handler: (level: number) => void) =>
     tauriEvent().listen<number>('level-changed', (event) => handler(event.payload)),
+  /** Show a minimal popup with transcribed text only, fade in and disappear after 2s. */
+  showResult: (result: TranscriptionResult) =>
+    tauriCore().invoke<void>('show_transcription_result', { result }),
+  onTranscriptionResult: (handler: (result: TranscriptionResult) => void) =>
+    tauriEvent().listen<TranscriptionResult>('transcription-result', (event) => handler(event.payload)),
 };
 
 /**

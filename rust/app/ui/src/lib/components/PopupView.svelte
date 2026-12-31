@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { api, reportFrontendError, startWindowDrag } from '../tauri';
   import type { Status } from '../types';
   import VoiceGlowHost from './VoiceGlowHost.svelte';
@@ -15,7 +15,12 @@
     cliFound: true,
   };
 
+  interface TranscriptionResult {
+    text: string;
+  }
+
   let status = $state<Status>(DEFAULT_STATUS);
+  let result: TranscriptionResult | null = $state(null);
   let elapsedSeconds = $state(0);
   let toggling = $state(false);
   let togglingLang = $state(false);
@@ -110,6 +115,7 @@
         status = initialStatus;
         groqEnabled = initialSettings.groqEnabled;
         kiloEnabled = initialSettings.kiloEnabled;
+
         unlisten = await api.onStatusChanged((next) => {
           if (next.phase === 'recording' && status.phase !== 'recording') {
             elapsedSeconds = 0;
@@ -123,6 +129,13 @@
           status = next;
           toggling = false;
         });
+
+        // Listen for transcription-result events
+        unlisten = await api.onTranscriptionResult((next) => {
+          result = next;
+          api.hidePopup().catch(() => {}); // Always hide while showing result
+          toggling = false;
+        });
       } catch (error) {
         reportFrontendError(error);
       }
@@ -132,110 +145,143 @@
       unlisten?.();
     };
   });
+
+  $effect(() => {
+    if (result !== null) {
+      // Fade in after a brief animation frame
+      setTimeout(() => {
+        tick().then(() => {
+          // Auto-close after 2 seconds
+          const timer = setTimeout(() => {
+            result = null;
+          }, 2000);
+          return () => clearTimeout(timer);
+        });
+      }, 50);
+    }
+  });
 </script>
 
 <div class="popup-frame" data-tauri-drag-region>
-  <div
-    class="popup-card"
-    role="presentation"
-    data-phase={status.phase}
-    data-tauri-drag-region
-    onpointerdown={(e) => {
-      if (e.button === 0 && !(e.target as HTMLElement).closest('button')) {
-        startWindowDrag();
-      }
-    }}
-  >
-    <VoiceGlowHost phase={status.phase} />
-
-    <div class="popup-content" data-tauri-drag-region>
-      <div class="left-info" data-tauri-drag-region>
-        <div class={['mic-badge', `badge-${status.phase}`]} aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
-            <path
-              d="M5 11a7 7 0 0 0 14 0M12 18v3"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-
-        <span
-          class={['label', isBusy && 'is-processing']}
-          data-tauri-drag-region
-          title={labelText}
-        >
-          {labelText}
-        </span>
-        {#if isRecording}
-          <span class="timer mono" data-tauri-drag-region>{formattedTime}</span>
-        {/if}
-      </div>
-
-      <div class="right-controls">
-        <button
-          type="button"
-          class="lang-pill"
-          disabled={togglingLang || isBusy}
-          aria-label="Toggle language"
-          title={isBusy
-            ? 'Language locked while processing'
-            : `Switch to ${status.language === 'bn' ? 'English' : 'Bengali'}`}
-          onclick={handleLanguageToggle}
-        >
-          {status.language === 'bn' ? 'ব' : 'EN'}
-        </button>
-
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Open settings"
-          title="Open settings"
-          onclick={() => api.openSettings().catch(reportFrontendError)}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9" />
-            <path
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-              stroke="currentColor"
-              stroke-width="1.7"
-            />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class={['control-btn', isRecording ? 'is-stop' : 'is-start']}
-          disabled={toggling || isBusy}
-          aria-label={isRecording ? 'Stop recording' : isBusy ? 'Processing' : 'Start recording'}
-          title={isRecording ? 'Stop recording' : isBusy ? 'Processing' : 'Start recording'}
-          onclick={handleToggle}
-        >
-          {#if isRecording}
-            <span class="stop-square" aria-hidden="true"></span>
-          {:else if isBusy}
-            <span class="busy-dot" aria-hidden="true"></span>
+  {#if result}
+    <div
+      class="popup-card popup-result"
+      aria-hidden="true"
+      role="presentation"
+    >
+      <div class="popup-content popup-result-content">
+        <div class="result-text" aria-live="polite">
+          {#if result.text}
+            {result.text}
           {:else}
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
+            <span class="label">No transcription</span>
           {/if}
-        </button>
-
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Hide popup"
-          title="Hide popup"
-          onclick={() => api.hidePopup().catch(reportFrontendError)}
-        >
-          ×
-        </button>
+        </div>
       </div>
     </div>
-  </div>
+  {:else}
+    <div
+      class="popup-card"
+      role="presentation"
+      data-phase={status.phase}
+      data-tauri-drag-region
+      onpointerdown={(e) => {
+        if (e.button === 0 && !(e.target as HTMLElement).closest('button')) {
+          startWindowDrag();
+        }
+      }}
+    >
+      <VoiceGlowHost phase={status.phase} />
+
+      <div class="popup-content" data-tauri-drag-region>
+        <div class="left-info" data-tauri-drag-region>
+          <div class={['mic-badge', `badge-${status.phase}`]} aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+              <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
+              <path
+                d="M5 11a7 7 0 0 0 14 0M12 18v3"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+
+          <span
+            class={['label', isBusy && 'is-processing']}
+            data-tauri-drag-region
+            title={labelText}
+          >
+            {labelText}
+          </span>
+          {#if isRecording}
+            <span class="timer mono" data-tauri-drag-region>{formattedTime}</span>
+          {/if}
+        </div>
+
+        <div class="right-controls">
+          <button
+            type="button"
+            class="lang-pill"
+            disabled={togglingLang || isBusy}
+            aria-label="Toggle language"
+            title={isBusy
+              ? 'Language locked while processing'
+              : `Switch to ${status.language === 'bn' ? 'English' : 'Bengali'}`}
+            onclick={handleLanguageToggle}
+          >
+            {status.language === 'bn' ? 'ব' : 'EN'}
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Open settings"
+            title="Open settings"
+            onclick={() => api.openSettings().catch(reportFrontendError)}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                stroke="currentColor"
+                stroke-width="1.7"
+              />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class={['control-btn', isRecording ? 'is-stop' : 'is-start']}
+            disabled={toggling || isBusy}
+            aria-label={isRecording ? 'Stop recording' : isBusy ? 'Processing' : 'Start recording'}
+            title={isRecording ? 'Stop recording' : isBusy ? 'Processing' : 'Start recording'}
+            onclick={handleToggle}
+          >
+            {#if isRecording}
+              <span class="stop-square" aria-hidden="true"></span>
+            {:else if isBusy}
+              <span class="busy-dot" aria-hidden="true"></span>
+            {:else}
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            {/if}
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Hide popup"
+            title="Hide popup"
+            onclick={() => api.hidePopup().catch(reportFrontendError)}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -258,6 +304,10 @@
     overflow: hidden;
   }
 
+  .popup-result {
+    border-radius: 9999px;
+  }
+
   .popup-content {
     position: relative;
     z-index: 2;
@@ -268,6 +318,21 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+
+  .popup-result-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0;
+    opacity: 0;
+    animation: fadeIn 0.3s ease-out forwards;
+  }
+
+  .color-result {
+    opacity: 1;
+    animation: fadeOut 0.3s ease-out 1.7s forwards; /* Wait 1.7s + 0.3s fade = 2s total */
   }
 
   .left-info {
@@ -421,5 +486,27 @@
     border-radius: 50%;
     background: #ffffff;
     opacity: 0.75;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes fadeOut {
+    from {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(5px);
+    }
   }
 </style>
